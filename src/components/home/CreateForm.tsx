@@ -8,6 +8,8 @@ import { DEFAULTS, TONES, TONE_PRESETS, type Tone } from "@/lib/defaults";
 import { LIMITS, NO_MODES, type InviteContent, type NoMode } from "@/lib/types";
 import type { ValidationError } from "@/lib/validate";
 import { CopyField } from "@/components/CopyField";
+import { Swap } from "@/components/Swap";
+import { ghostOut, reduceMotion, useFlip } from "@/lib/motion";
 import { compressImage } from "./compressImage";
 import { readSaved, writeSaved, type SavedInvite } from "./savedInvites";
 import { Me, Other as Bot, Stamp } from "@/components/chat/Bubbles";
@@ -145,6 +147,10 @@ export function CreateForm({ edit }: { edit?: EditTarget } = {}) {
   const [draft, setDraft] = useState("");
   const [dateDraft, setDateDraft] = useState("");
   const [advancing, setAdvancing] = useState(false);
+  /** 換頁方向：1 往後（從右滑入）、-1 往回（從左滑入）、0 第一次載入不動 */
+  const [dir, setDir] = useState(0);
+  /** 剛加進清單的選項，只有它彈出來，其他不動 */
+  const [fresh, setFresh] = useState("");
   /** 從確認頁點進來改某一項：返回與下一步都回確認頁 */
   const [fromReview, setFromReview] = useState(false);
 
@@ -152,6 +158,7 @@ export function CreateForm({ edit }: { edit?: EditTarget } = {}) {
   const userNav = useRef(false);
   const timer = useRef<number | undefined>(undefined);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const chatRef = useRef<HTMLElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -161,6 +168,10 @@ export function CreateForm({ edit }: { edit?: EditTarget } = {}) {
   const activityList = activities ?? defaults.activities;
   const avatar = [...fromName.trim()][0] ?? tc("me");
   const itemCount = photos.length + lines.length + dates.length + foodList.length + activityList.length;
+  // 清單增刪時，留下來的泡泡和膠囊滑到新位置
+  useFlip(bodyRef, `.${c.row}, .${c.chip}`, `${step}|${itemCount}`);
+  // 底部輸入區高度隨頁面改變時，上緣滑到新位置，不是一下跳過去
+  useFlip(chatRef, `.${c.foot}, .${c.qr}`, `${step}|${itemCount}|${Boolean(created)}`);
 
   // 帶入上次的署名（localStorage 只在瀏覽器端讀得到）
   useEffect(() => {
@@ -191,7 +202,7 @@ export function CreateForm({ edit }: { edit?: EditTarget } = {}) {
   // 新增或刪除項目、出現錯誤時捲到最底下
   useEffect(() => {
     const body = bodyRef.current;
-    if (body && userNav.current) body.scrollTo({ top: body.scrollHeight, behavior: "smooth" });
+    if (body && userNav.current) body.scrollTo({ top: body.scrollHeight, behavior: reduceMotion() ? "instant" : "smooth" });
   }, [itemCount, localError, errors]);
 
   function draftFor(target: Step) {
@@ -201,10 +212,12 @@ export function CreateForm({ edit }: { edit?: EditTarget } = {}) {
     return "";
   }
 
-  function goTo(target: number) {
+  function goTo(target: number, forward = target >= index) {
     window.clearTimeout(timer.current);
     if (target === REVIEW) setFromReview(false);
     userNav.current = true;
+    setDir(forward ? 1 : -1);
+    setFresh("");
     setAdvancing(false);
     setLocalError(null);
     setDraft(draftFor(STEPS[target]));
@@ -229,13 +242,14 @@ export function CreateForm({ edit }: { edit?: EditTarget } = {}) {
 
   function goNext() {
     if (!commitDraft()) return;
-    if (fromReview) return goTo(REVIEW);
+    // 從確認頁進來改的，改完退回確認頁
+    if (fromReview) return goTo(REVIEW, false);
     const next = STEPS.findIndex((x, i) => i > index && !skipped.has(x));
     goTo(next === -1 ? REVIEW : next);
   }
 
   function goBack() {
-    if (fromReview) return goTo(REVIEW);
+    if (fromReview) return goTo(REVIEW, false);
     const prev = STEPS.findLastIndex((x, i) => i < index && !skipped.has(x));
     goTo(Math.max(prev, 0));
   }
@@ -246,7 +260,8 @@ export function CreateForm({ edit }: { edit?: EditTarget } = {}) {
   }
 
   function editStep(target: Step) {
-    goTo(STEPS.indexOf(target));
+    // 點確認頁的某一列是「點進去」，跟往下一頁同方向
+    goTo(STEPS.indexOf(target), true);
     setFromReview(true);
   }
 
@@ -267,6 +282,7 @@ export function CreateForm({ edit }: { edit?: EditTarget } = {}) {
     }
     if (list.length >= max) return true;
     set([...list, value]);
+    setFresh(value);
     setDraft("");
     return true;
   }
@@ -436,7 +452,7 @@ export function CreateForm({ edit }: { edit?: EditTarget } = {}) {
     // 署名沿用上一封
     setRememberedFrom(Boolean(fromName.trim()));
     setFromReview(false);
-    goTo(0);
+    goTo(0, true);
     setDraft("");
   }
 
@@ -460,7 +476,11 @@ export function CreateForm({ edit }: { edit?: EditTarget } = {}) {
 
   const textBar = (placeholder: string, opts: { maxLength: number; full?: boolean; quick?: ReactNode }) => (
     <>
-      {opts.quick && <div className={c.quick}>{opts.quick}</div>}
+      {opts.quick && (
+        <div key={step} className={c.quick}>
+          {opts.quick}
+        </div>
+      )}
       <form className={c.inputBar} onSubmit={sendText}>
         <input
           ref={inputRef}
@@ -491,15 +511,16 @@ export function CreateForm({ edit }: { edit?: EditTarget } = {}) {
     <Me avatar={avatar} wide>
       <ul className={c.chips}>
         {items.map((item, i) => (
-          <li key={item} className={c.chip}>
+          <li key={item} className={item === fresh ? `${c.chip} ${c.chipNew}` : c.chip}>
             <span>{item}</span>
             {items.length > 1 && (
               <button
                 type="button"
                 className={c.chipRemove}
                 aria-label={t("removeOption", { name: item })}
-                onClick={() => {
+                onClick={(e) => {
                   touched();
+                  ghostOut(e.currentTarget.parentElement);
                   set(items.filter((_, j) => j !== i));
                 }}
               >
@@ -586,7 +607,8 @@ export function CreateForm({ edit }: { edit?: EditTarget } = {}) {
               bare
               removeLabel={t("removePhoto")}
               onRemove={() => {
-                if (p.blob) URL.revokeObjectURL(p.url);
+                // 退場殘影還在用這張圖，等它淡出後再釋放
+                if (p.blob) window.setTimeout(() => URL.revokeObjectURL(p.url), 1000);
                 setPhotos((prev) => prev.filter((_, j) => j !== i));
               }}
             >
@@ -597,7 +619,7 @@ export function CreateForm({ edit }: { edit?: EditTarget } = {}) {
         </>
       );
       foot = (
-        <div className={c.quick}>
+        <div key={step} className={c.quick}>
           {photos.length < LIMITS.photos && (
             <label className={`${c.qr} ${c.qrFile}`}>
               <input
@@ -652,7 +674,7 @@ export function CreateForm({ edit }: { edit?: EditTarget } = {}) {
         </>
       );
       foot = (
-        <div className={c.quick}>
+        <div key={step} className={c.quick}>
           {NO_MODES.map((mode) => (
             <button
               key={mode}
@@ -689,13 +711,22 @@ export function CreateForm({ edit }: { edit?: EditTarget } = {}) {
       );
       foot = (
         <>
-          <div className={c.quick}>
+          <div key={step} className={c.quick}>
             {dates.length < LIMITS.dates &&
               quickDates
                 .filter((d) => !dates.includes(d))
                 .slice(0, 3)
                 .map((d) => (
-                  <button key={d} type="button" className={c.qr} onClick={() => addDateValue(d)}>
+                  <button
+                    key={d}
+                    type="button"
+                    className={c.qr}
+                    onClick={(e) => {
+                      // 點掉的快選留殘影淡出，旁邊的滑過來補位
+                      ghostOut(e.currentTarget);
+                      addDateValue(d);
+                    }}
+                  >
                     {formatDate(d)}
                   </button>
                 ))}
@@ -754,12 +785,13 @@ export function CreateForm({ edit }: { edit?: EditTarget } = {}) {
         </>
       );
       foot = (
-        <div className={c.quick}>
+        <div key={step} className={c.quick}>
           {[true, false].map((value) => (
             <button
               key={String(value)}
               type="button"
               className={c.qr}
+              aria-pressed={answered.includes("music") ? music === value : undefined}
               disabled={advancing}
               onClick={() => {
                 setMusic(value);
@@ -781,13 +813,14 @@ export function CreateForm({ edit }: { edit?: EditTarget } = {}) {
         </>
       );
       foot = (
-        <div className={c.quick}>
+        <div key={step} className={c.quick}>
           {locales.map((l) => (
             <button
               key={l}
               type="button"
               className={c.qr}
               lang={l}
+              aria-pressed={answered.includes("lang") ? inviteLocale === l : undefined}
               disabled={advancing}
               onClick={() => {
                 setInviteLocale(l);
@@ -837,7 +870,7 @@ export function CreateForm({ edit }: { edit?: EditTarget } = {}) {
       foot = (
         <div className={c.submitBar}>
           <button type="button" className={c.bigBtn} disabled={sending} onClick={submit}>
-            {edit ? (sending ? tc("saving") : tc("saveEdit")) : sending ? t("submitting") : t("submit")}
+            <Swap active={sending} off={edit ? tc("saveEdit") : t("submit")} on={edit ? tc("saving") : t("submitting")} />
           </button>
           {!edit && (
             <p className={c.agree}>
@@ -857,31 +890,32 @@ export function CreateForm({ edit }: { edit?: EditTarget } = {}) {
   }
 
   return (
-    <section className={c.chat} aria-labelledby="chat-title">
+    <section ref={chatRef} className={c.chat} aria-labelledby="chat-title">
       <h2 id="chat-title" className="sr-only">
         {t("title")}
       </h2>
       <header className={c.bar}>
         <button
           type="button"
-          className={c.barBack}
           aria-label={tc("back")}
           onClick={goBack}
           disabled={sending}
           // 第一頁沒有上一頁；修改邀請時的確認頁由外層的「取消修改」負責
-          style={(index === 0 && !fromReview) || (edit && step === "review") ? { visibility: "hidden" } : undefined}
+          className={(index === 0 && !fromReview) || (edit && step === "review") ? `${c.barBack} ${c.barHidden}` : c.barBack}
         >
           <span aria-hidden="true">‹</span>
         </button>
         <p className={c.barTitle} aria-live="off">
           {brand}
           {!edit && !fromReview && flowSteps.includes(step) && (
-            <span>{tc("progress", { step: flowSteps.indexOf(step) + 1, total: flowSteps.length })}</span>
+            <span key={step} className={`${c.barSub} ${c.barSwap}`}>
+              {tc("progress", { step: flowSteps.indexOf(step) + 1, total: flowSteps.length })}
+            </span>
           )}
         </p>
         <span aria-hidden="true" />
       </header>
-      <div ref={bodyRef} key={step} className={c.body} tabIndex={-1} aria-labelledby={qid} aria-live="polite">
+      <div ref={bodyRef} key={step} className={c.body} data-dir={dir} data-quick={fromReview || dir === -1} tabIndex={-1} aria-labelledby={qid} aria-live="polite">
         <Stamp locale={pageLocale} />
         {body}
         {stepErrors.map((code) => (
@@ -976,7 +1010,7 @@ function CreatedChat({
           <div className={c.cardBody}>
             {/* 最常做的事只放一顆大按鈕：能叫出系統分享就分享，不能就直接複製 */}
             <button type="button" className={c.bigBtn} onClick={sendLink}>
-              {copied ? t("copiedFor", { to: created.to }) : t("sendTo", { to: created.to })}
+              <Swap active={copied} off={t("sendTo", { to: created.to })} on={t("copiedFor", { to: created.to })} />
             </button>
             <p ref={linkRef} className={c.linkText}>{shareUrl}</p>
             <div className={c.buttonRow}>

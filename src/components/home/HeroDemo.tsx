@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { getAudio } from "@/lib/audio";
 import { Me, Other, Stamp } from "@/components/chat/Bubbles";
 import { avoidBox, pickSpot } from "@/components/chat/dodge";
+import { ghostOut, reduceMotion, settleAncestors, useFlip } from "@/lib/motion";
 import c from "@/components/chat/chat.module.css";
 import s from "./home.module.css";
 
@@ -17,7 +18,9 @@ export function HeroDemo({ question, noLines }: { question: string; noLines: str
 
   return (
     <div className={s.demo}>
-      <p className={s.demoHint}>{said ? ti("doneTitle") : t("demoHint")}</p>
+      <p key={String(said)} className={s.demoHint}>
+        {said ? ti("doneTitle") : t("demoHint")}
+      </p>
       <DemoChat
         key={round}
         question={question}
@@ -58,11 +61,13 @@ function DemoChat({ question, noLines, onYes }: { question: string; noLines: str
   const noScale = running ? 0.85 : Math.max(1 - noCount * 0.08, 0.6);
 
   useEffect(() => () => window.clearTimeout(typingTimer.current), []);
+  // 「好」變大、「不要」逃跑時從原位滑過去
+  useFlip(boxRef, `.${c.yes}, .${c.no}`, `${noCount}|${pos?.x}|${pos?.y}|${saidYes}`);
 
   // 對話變長時只捲動示範框本身，不動整頁
   useEffect(() => {
     const body = bodyRef.current;
-    if (body && (noCount || saidYes)) body.scrollTo({ top: body.scrollHeight, behavior: "smooth" });
+    if (body && (noCount || saidYes)) body.scrollTo({ top: body.scrollHeight, behavior: reduceMotion() ? "instant" : "smooth" });
   }, [noCount, saidYes]);
 
   function flashTyping() {
@@ -76,6 +81,8 @@ function DemoChat({ question, noLines, onYes }: { question: string; noLines: str
     const no = noRef.current;
     const yes = yesRef.current;
     if (!box || !no || !yes) return;
+    // 外層還在進場時，座標原點會暫時變成外層，先讓它跑完
+    settleAncestors(no, box);
     const area = box.getBoundingClientRect();
     setPos(pickSpot(area, no.offsetWidth, no.offsetHeight, avoidBox(area, yes.getBoundingClientRect()), pos, 60));
   }
@@ -104,7 +111,15 @@ function DemoChat({ question, noLines, onYes }: { question: string; noLines: str
       <header className={c.bar}>
         <span aria-hidden="true" />
         <p className={c.barTitle} aria-live="off">
-          {typing ? <span className={c.typing}>{tx("typing")}</span> : from}
+          {typing ? (
+            <span key="typing" className={`${c.typing} ${c.barSwap}`}>
+              {tx("typing")}
+            </span>
+          ) : (
+            <span key="name" className={c.barSwap}>
+              {from}
+            </span>
+          )}
         </p>
         <span aria-hidden="true" />
       </header>
@@ -139,6 +154,7 @@ function DemoChat({ question, noLines, onYes }: { question: string; noLines: str
             disabled={saidYes}
             onClick={() => {
               getAudio().play("tada");
+              ghostOut(noRef.current);
               setSaidYes(true);
               onYes();
             }}

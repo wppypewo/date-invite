@@ -260,6 +260,7 @@
       "previewNote": "Test run: nothing you do here gets sent",
       "saveCard": "Save the card",
       "otherTime": "None work, I'll pick a time",
+      "backToList": "Show the suggested times",
       "zoneNote": "All times are in {zone}",
       "withZone": "{when} ({zone})"
     },

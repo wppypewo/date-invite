@@ -33,7 +33,10 @@ export function Countdown({ iso }: { iso: string }) {
       <div className={s.countdown} role="timer" aria-live="off">
         {units.map((unit) => (
           <span key={unit.label} className={s.unit}>
-            <span className={s.num}>{String(unit.value).padStart(2, "0")}</span>
+            {/* key 跟著數值換：只有變了的那一格重新落下，其他不動 */}
+            <span key={unit.value} className={s.num}>
+              {String(unit.value).padStart(2, "0")}
+            </span>
             <span className={s.unitLabel}>{unit.label}</span>
           </span>
         ))}

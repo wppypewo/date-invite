@@ -260,6 +260,7 @@
       "previewNote": "试玩中：怎么按都不会提交回复",
       "saveCard": "保存确认单",
       "otherTime": "都不行，我挑别的时间",
+      "backToList": "还是看看原本的时段",
       "zoneNote": "时间都以{zone}为准",
       "withZone": "{when}（{zone}）"
     },

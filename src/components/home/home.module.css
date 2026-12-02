@@ -20,11 +20,19 @@
   text-wrap: balance;
 }
 
-/* 螢光筆底線 */
+/* 螢光筆底線：進頁時從左往右劃過一次 */
 .headline mark {
-  background: linear-gradient(transparent 58%, var(--accent-soft) 58%, var(--accent-soft) 92%, transparent 92%);
+  background: linear-gradient(transparent 58%, var(--accent-soft) 58%, var(--accent-soft) 92%, transparent 92%) no-repeat;
+  background-size: 100% 100%;
   color: inherit;
   padding: 0 0.05em;
+  animation: highlight var(--dur-4) var(--ease-out) 200ms backwards;
+}
+
+@keyframes highlight {
+  from {
+    background-size: 0% 100%;
+  }
 }
 
 .sub {
@@ -46,6 +54,7 @@
 }
 
 .demoHint {
+  animation: fade var(--dur-2) var(--ease-out) backwards;
   margin: 0;
   color: var(--ink-soft);
   font-size: 0.95rem;
@@ -76,6 +85,7 @@
 }
 
 .saved {
+  position: relative;
   display: grid;
   gap: 8px;
   width: min(100%, 640px);
@@ -83,6 +93,7 @@
 }
 
 .saved ul {
+  position: relative;
   display: grid;
   gap: 10px;
   margin: 8px 0 0;
@@ -91,6 +102,7 @@
 }
 
 .saved li {
+  animation: rise var(--dur-3) var(--ease-out) backwards;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -109,6 +121,10 @@
 .savedStatus {
   color: var(--ink-soft);
   font-size: 0.85rem;
+}
+
+.statusIn {
+  animation: fade var(--dur-2) var(--ease-out) backwards;
 }
 
 .savedOpen {
@@ -131,10 +147,15 @@
   color: var(--on-accent);
   font-size: 12px;
   line-height: 1;
+  /* 新回覆紅點從角落彈出來 */
+  animation: pop var(--dur-2) var(--ease-spring) backwards;
 }
 
-/* 移除後的復原列 */
+/* 移除後的復原列：從下面浮上來，底下一條線顯示還剩多久能復原 */
 .undoBar {
+  position: relative;
+  overflow: hidden;
+  animation: rise var(--dur-3) var(--ease-out) backwards;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -145,4 +166,39 @@
   border: 2px solid var(--ink);
   border-radius: 14px;
   background: var(--card);
+}
+
+.undoTimer {
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: var(--accent);
+  transform-origin: left center;
+  animation: drain 6s linear both;
+}
+
+@keyframes drain {
+  to {
+    scale: 0 1;
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    scale: 0.3;
+  }
 }

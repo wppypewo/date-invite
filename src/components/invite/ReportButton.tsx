@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
+import { Swap } from "@/components/Swap";
 import s from "./flow.module.css";
 
 const REASONS = ["harassment", "spam", "inappropriate", "other"] as const;
@@ -15,6 +16,7 @@ export function ReportButton({ inviteId }: { inviteId: string }) {
   const [state, setState] = useState<"idle" | "sending" | "done" | "failed">("idle");
 
   async function send() {
+    if (!dialogRef.current?.open) return;
     setState("sending");
     try {
       const res = await fetch(`/api/invites/${inviteId}/report`, {
@@ -37,7 +39,7 @@ export function ReportButton({ inviteId }: { inviteId: string }) {
       <dialog ref={dialogRef} className={s.dialog} aria-labelledby="report-title">
         <h2 id="report-title">{t("reportTitle")}</h2>
         {state === "done" ? (
-          <p>{t("reportDone")}</p>
+          <p className={s.dialogSwap}>{t("reportDone")}</p>
         ) : (
           <fieldset className={s.reasonList}>
             <legend className="sr-only">{t("reportTitle")}</legend>
@@ -50,7 +52,7 @@ export function ReportButton({ inviteId }: { inviteId: string }) {
           </fieldset>
         )}
         {state === "failed" && (
-          <p role="alert" style={{ margin: "0 0 12px", color: "var(--danger)" }}>
+          <p role="alert" className={s.dialogSwap} style={{ margin: "0 0 12px", color: "var(--danger)" }}>
             {t("reportFailed")}
           </p>
         )}
@@ -60,7 +62,7 @@ export function ReportButton({ inviteId }: { inviteId: string }) {
           </button>
           {state !== "done" && (
             <button type="button" className="btn btn-small btn-primary" disabled={!reason || state === "sending"} onClick={send}>
-              {t("reportSend")}
+              <Swap active={state === "sending"} off={t("reportSend")} on={t("submitting")} />
             </button>
           )}
         </div>

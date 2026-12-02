@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { ghostOut } from "@/lib/motion";
 import c from "./chat.module.css";
 
 /** 左邊：聊天對象的白色泡泡 */
@@ -56,7 +57,16 @@ export function Me({
   return (
     <div className={`${c.row} ${c.mine}`} style={{ "--d": `${delay}ms` } as CSSProperties}>
       {onRemove && (
-        <button type="button" className={c.remove} aria-label={removeLabel} onClick={onRemove}>
+        <button
+          type="button"
+          className={c.remove}
+          aria-label={removeLabel}
+          onClick={(e) => {
+            // 整列留一個殘影淡出，下面的訊息再滑上來補位
+            ghostOut(e.currentTarget.parentElement);
+            onRemove();
+          }}
+        >
           <span aria-hidden="true">×</span>
         </button>
       )}

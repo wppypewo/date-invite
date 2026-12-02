@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { useParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
@@ -170,7 +170,7 @@ export function AdminView() {
       )}
 
       {state.kind === "ready" && !editing && (
-        <>
+        <div className={s.view}>
           <div className={s.titleRow}>
             <h1 className={s.title}>{t("title", { to: state.data.invite.content.toName })}</h1>
             <button
@@ -215,8 +215,8 @@ export function AdminView() {
             <p className={s.empty}>{t("empty", { to: state.data.invite.content.toName })}</p>
           ) : (
             <ul className={s.list}>
-              {state.data.responses.map((r) => (
-                <li key={r.id} className={s.response}>
+              {state.data.responses.map((r, i) => (
+                <li key={r.id} className={s.response} style={{ "--i": Math.min(i, 6) } as CSSProperties}>
                   <p className={s.when}>
                     {formatDateTime(r.answer.date, state.data.invite.locale, state.data.invite.content.timeZone)}
                     {zone && <span className={s.zone}>{zone}</span>}
@@ -247,7 +247,7 @@ export function AdminView() {
               </p>
             )}
           </div>
-        </>
+        </div>
       )}
     </main>
   );

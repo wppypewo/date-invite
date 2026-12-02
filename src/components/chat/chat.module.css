@@ -20,6 +20,8 @@
 
   position: relative;
   display: grid;
+  /* 欄寬固定為容器寬：底部輸入列再寬也不會把整個對話框撐出螢幕 */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
   /* 手機：左右貼齊螢幕邊緣（抵銷頁面 16px 邊距） */
   width: calc(100% + 32px);
@@ -87,6 +89,21 @@
   font-size: 2rem;
   line-height: 1;
   cursor: pointer;
+  transition:
+    opacity var(--dur-2) var(--ease-out),
+    visibility var(--dur-2),
+    scale var(--dur-1) var(--ease-out);
+}
+
+.barBack:active {
+  scale: 0.88;
+  transition-duration: 40ms;
+}
+
+/* 第一頁沒有上一頁：淡出但保留位置，標題不會左右跳 */
+.barHidden {
+  opacity: 0;
+  visibility: hidden;
 }
 
 .barTitle {
@@ -98,7 +115,12 @@
   text-overflow: ellipsis;
 }
 
-.barTitle span {
+/* 標題換內容（名字 ↔ 正在輸入…、第幾頁）時淡入，不硬切 */
+.barSwap {
+  animation: fade var(--dur-2) var(--ease-out) backwards;
+}
+
+.barSub {
   color: var(--wx-sub);
   font-size: 15px;
 }
@@ -106,6 +128,7 @@
 
 /* ---------- 對話區 ---------- */
 .body {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -113,6 +136,23 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
+}
+
+/* 換頁：下一頁從右邊滑進來，上一頁從左邊；第一次載入不動 */
+.body[data-dir="1"],
+.body[data-dir="-1"] {
+  animation: stepIn var(--dur-3) var(--ease-out) backwards;
+}
+
+.body[data-dir="-1"] {
+  --step-x: -24px;
+}
+
+@keyframes stepIn {
+  from {
+    opacity: 0;
+    translate: var(--step-x, 24px) 0;
+  }
 }
 
 .body:focus {
@@ -123,18 +163,26 @@
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  animation: pop 0.28s var(--ease-out) both;
+  /* 從頭像的位置長出來：看得出是誰說的 */
+  transform-origin: 20px 20px;
+  animation: pop var(--dur-3) var(--ease-out) backwards;
   animation-delay: var(--d, 0ms);
+}
+
+/* 往回走、從確認頁點進來改：看過的頁不再排隊等泡泡，一起出現 */
+.body[data-quick="true"] .row {
+  animation-delay: 0ms;
 }
 
 .mine {
   justify-content: flex-end;
+  transform-origin: calc(100% - 20px) 20px;
 }
 
 @keyframes pop {
   from {
     opacity: 0;
-    transform: translateY(6px) scale(0.97);
+    transform: translateY(8px) scale(0.94);
   }
 }
 
@@ -207,6 +255,23 @@
 
 .error {
   color: var(--wx-danger);
+  animation: shake var(--dur-4) var(--ease-out) calc(var(--d, 0ms) + 120ms) backwards;
+}
+
+@keyframes shake {
+  0%,
+  100% {
+    translate: 0;
+  }
+  20% {
+    translate: -5px 0;
+  }
+  45% {
+    translate: 4px 0;
+  }
+  70% {
+    translate: -2px 0;
+  }
 }
 
 .wide {
@@ -243,7 +308,13 @@
   cursor: pointer;
 }
 
+.remove:active span {
+  scale: 0.86;
+  transition-duration: 40ms;
+}
+
 .remove span {
+  transition: scale var(--dur-1) var(--ease-out);
   display: grid;
   place-items: center;
   width: 24px;
@@ -281,8 +352,13 @@
   cursor: pointer;
 }
 
+.summary button {
+  transition: background-color var(--dur-1);
+}
+
 .summary button:active {
-  background: color-mix(in srgb, var(--wx-text) 6%, transparent);
+  background: color-mix(in srgb, var(--wx-text) 8%, transparent);
+  transition-duration: 40ms;
 }
 
 .sumLabel {
@@ -312,12 +388,26 @@
   border-top: 1px solid var(--wx-line);
 }
 
+/* 這一頁沒有底部按鈕：看起來跟以前一樣沒有 foot */
+.foot:empty {
+  background: transparent;
+  border-top-color: transparent;
+}
+
 .quick {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
   padding: 10px 12px;
+  animation: footIn var(--dur-3) var(--ease-out) backwards;
+}
+
+@keyframes footIn {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
 }
 
 .quick + .inputBar {
@@ -338,15 +428,35 @@
   font-size: 16px;
   cursor: pointer;
   touch-action: manipulation;
+  transition:
+    scale var(--dur-1) var(--ease-out),
+    background-color var(--dur-1),
+    border-color var(--dur-2),
+    box-shadow var(--dur-2),
+    color var(--dur-2),
+    opacity var(--dur-2);
 }
 
-.qr:active {
+.qr:active:not(:disabled) {
+  scale: 0.95;
   background: color-mix(in srgb, var(--wx-other) 85%, var(--wx-text));
+  transition-duration: 40ms;
+}
+
+/* 選中：字色不變（綠字對比不足），用加粗的綠框標示 */
+.qr[aria-pressed="true"] {
+  border-color: var(--wx-green);
+  box-shadow: inset 0 0 0 1px var(--wx-green);
 }
 
 .qr:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+/* 剛選的那顆在自動換頁前保持原樣，不像按壞了 */
+.qr[aria-pressed="true"]:disabled {
+  opacity: 1;
 }
 
 .qrGo {
@@ -384,6 +494,10 @@
   color: var(--wx-sub);
 }
 
+.textInput {
+  transition: opacity var(--dur-2);
+}
+
 .textInput:disabled {
   opacity: 0.6;
 }
@@ -400,12 +514,26 @@
   font-size: 16px;
   cursor: pointer;
   touch-action: manipulation;
+  transition:
+    scale var(--dur-1) var(--ease-out),
+    background-color var(--dur-2),
+    color var(--dur-2);
+}
+
+.send:active:not(:disabled) {
+  scale: 0.94;
+  transition-duration: 40ms;
 }
 
 .send:disabled {
   background: color-mix(in srgb, var(--wx-sub) 35%, var(--wx-foot));
   color: var(--wx-sub);
   cursor: not-allowed;
+}
+
+.submitBar,
+.answerRow {
+  animation: footIn var(--dur-3) var(--ease-out) backwards;
 }
 
 .submitBar {
@@ -423,6 +551,14 @@
   font: inherit;
   font-size: 18px;
   cursor: pointer;
+  transition:
+    scale var(--dur-1) var(--ease-out),
+    opacity var(--dur-2);
+}
+
+.bigBtn:active:not(:disabled) {
+  scale: 0.98;
+  transition-duration: 40ms;
 }
 
 .bigBtn:disabled {
@@ -488,6 +624,16 @@
   font-size: 15px;
   box-shadow: none;
   transform: none;
+  transition:
+    scale var(--dur-1) var(--ease-out),
+    background-color var(--dur-1);
+}
+
+/* 聊天框裡是平面按鈕：不浮起，按下縮一點 */
+.chat :global(.btn):active {
+  transform: none;
+  box-shadow: none;
+  scale: 0.96;
 }
 
 .chat :global(.btn-primary) {
@@ -556,6 +702,11 @@
   font-size: 1.2rem;
 }
 
+.barSound span {
+  display: inline-block;
+  animation: tick var(--dur-2) var(--ease-spring) backwards;
+}
+
 /* 每頁第一句話是該頁標題，外觀和一般訊息一樣 */
 .ask {
   margin: 0;
@@ -580,8 +731,16 @@
   touch-action: manipulation;
 }
 
+.letter {
+  transition:
+    scale var(--dur-1) var(--ease-out),
+    filter var(--dur-1);
+}
+
 .letter:active {
+  scale: 0.97;
   filter: brightness(0.94);
+  transition-duration: 40ms;
 }
 
 .letter:focus-visible {
@@ -629,11 +788,33 @@
   padding: 24px;
   background: color-mix(in srgb, var(--paper) 94%, transparent);
   color: var(--ink);
-  animation: fade 0.2s var(--ease-out) both;
+  animation: fade var(--dur-2) var(--ease-out) backwards;
+}
+
+.overlayOut {
+  pointer-events: none;
+  animation: fadeOut var(--dur-3) var(--ease-in) both;
+}
+
+/* 遮罩淡出時信封往前靠一點，像是信紙攤開到眼前 */
+.overlayOut > * {
+  animation: grow var(--dur-3) var(--ease-in) both;
+}
+
+@keyframes grow {
+  to {
+    scale: 1.06;
+  }
 }
 
 @keyframes fade {
   from {
+    opacity: 0;
+  }
+}
+
+@keyframes fadeOut {
+  to {
     opacity: 0;
   }
 }
@@ -660,9 +841,16 @@
   touch-action: manipulation;
   user-select: none;
   transition:
-    transform 0.25s var(--ease-spring),
-    left 0.3s var(--ease-out),
-    top 0.3s var(--ease-out);
+    transform var(--dur-3) var(--ease-spring),
+    scale var(--dur-1) var(--ease-out),
+    opacity var(--dur-2),
+    box-shadow var(--dur-2);
+}
+
+.yes:active:not(:disabled),
+.no:active {
+  scale: 0.93;
+  transition-duration: var(--dur-3), 40ms, var(--dur-2), var(--dur-2);
 }
 
 .yes {
@@ -679,9 +867,8 @@
   transform: scale(var(--no-scale, 1));
 }
 
-.yes:disabled,
-.no:disabled {
-  opacity: 0.6;
+/* 說「好」之後保持飽滿的綠，不變灰 */
+.yes:disabled {
   cursor: default;
 }
 
@@ -696,6 +883,14 @@
   position: absolute;
   z-index: 4;
   box-shadow: 0 4px 14px rgb(0 0 0 / 0.18);
+}
+
+@media (prefers-color-scheme: dark) {
+  .noRunning {
+    box-shadow:
+      0 6px 18px rgb(0 0 0 / 0.55),
+      0 0 0 1px rgb(255 255 255 / 0.1);
+  }
 }
 
 /* 選項清單（白色泡泡裡） */
@@ -718,12 +913,19 @@
   cursor: pointer;
 }
 
+.option {
+  transition:
+    background-color var(--dur-1),
+    color var(--dur-2);
+}
+
 .option + .option {
   border-top: 1px solid var(--wx-line);
 }
 
-.option:active {
-  background: color-mix(in srgb, var(--wx-text) 6%, transparent);
+.option:active:not(:disabled) {
+  background: color-mix(in srgb, var(--wx-text) 8%, transparent);
+  transition-duration: 40ms;
 }
 
 .option[aria-pressed="true"] {
@@ -732,7 +934,16 @@
 
 .option[aria-pressed="true"]::after {
   content: "✓";
+  display: inline-block;
   margin-left: auto;
+  animation: tick var(--dur-2) var(--ease-spring) backwards;
+}
+
+@keyframes tick {
+  from {
+    opacity: 0;
+    scale: 0.3;
+  }
 }
 
 .option:focus-visible {
@@ -760,12 +971,34 @@
   padding-inline: 8px;
 }
 
+/* 320px 這種窄螢幕：日期和時間平分剩下的寬度，「送出」才不會被擠出畫面 */
+@media (max-width: 359px) {
+  .timeInput {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .inputBar input[type="date"],
+  .timeInput {
+    padding-inline: 6px;
+  }
+}
+
 /* 完成頁 */
 /* 確認單圖片和下面的「存下確認單」 */
 .cardWrap {
   display: grid;
   justify-items: start;
   gap: 8px;
+  transform-origin: 0 0;
+  animation: cardIn var(--dur-4) var(--ease-out) backwards;
+}
+
+@keyframes cardIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
 }
 
 .cardImage {
@@ -779,6 +1012,14 @@
   aspect-ratio: 4 / 5;
   border-radius: 6px;
   background: var(--wx-other);
+  animation: breathe 1.1s var(--ease-inout) infinite alternate;
+}
+
+/* 等待中的呼吸：讀取、正在輸入 */
+@keyframes breathe {
+  to {
+    opacity: 0.5;
+  }
 }
 
 .countdownLabel {
@@ -804,9 +1045,18 @@
 }
 
 .num {
+  display: inline-block;
   font-size: 1.5rem;
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
+  animation: digit var(--dur-2) var(--ease-out) backwards;
+}
+
+@keyframes digit {
+  from {
+    opacity: 0;
+    translate: 0 -0.4em;
+  }
 }
 
 .unitLabel {
@@ -844,6 +1094,7 @@
 }
 
 .chips {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -867,6 +1118,17 @@
   padding-right: 12px;
 }
 
+.chipNew {
+  animation: chipIn var(--dur-2) var(--ease-spring) backwards;
+}
+
+@keyframes chipIn {
+  from {
+    opacity: 0;
+    scale: 0.6;
+  }
+}
+
 .chipRemove {
   display: grid;
   place-items: center;
@@ -879,6 +1141,12 @@
   font: inherit;
   font-size: 18px;
   cursor: pointer;
+  transition: scale var(--dur-1) var(--ease-out);
+}
+
+.chipRemove:active {
+  scale: 0.85;
+  transition-duration: 40ms;
 }
 
 .chipRemove:focus-visible {
@@ -910,6 +1178,7 @@
 
 /* 首頁示範：縮小的聊天框，手機與桌面都是卡片 */
 .chat.mini {
+  animation: fade var(--dur-3) var(--ease-out) backwards;
   justify-self: center;
   width: min(100%, 360px);
   height: 440px;
@@ -921,4 +1190,18 @@
 
 .mini .answerRow {
   min-height: 88px;
+}
+
+/* ---------- 懸停（只給有游標的裝置；觸控點完不會卡住） ---------- */
+@media (hover: hover) {
+  .qr:hover:not(:disabled),
+  .option:hover:not(:disabled),
+  .summary button:hover:not(:disabled) {
+    background-color: color-mix(in srgb, var(--wx-text) 5%, var(--wx-other));
+  }
+
+  .send:hover:not(:disabled),
+  .bigBtn:hover:not(:disabled) {
+    background-color: color-mix(in srgb, var(--wx-green) 90%, #000000);
+  }
 }

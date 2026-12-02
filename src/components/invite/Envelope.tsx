@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
+import { dur, reduceMotion } from "@/lib/motion";
 import s from "./flow.module.css";
 
 type Props = {
@@ -18,14 +19,17 @@ export function Envelope({ toName, onOpen, onOpened, autoOpenMs }: Props) {
   const t = useTranslations("invite");
   const [opened, setOpened] = useState(false);
   const openedRef = useRef(false);
+  const openedTimer = useRef<number | undefined>(undefined);
+
+  useEffect(() => () => window.clearTimeout(openedTimer.current), []);
 
   function open() {
     if (openedRef.current) return;
     openedRef.current = true;
     setOpened(true);
     onOpen();
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    window.setTimeout(onOpened, reduce ? 0 : 1050);
+    // 封口掀開＋信紙抽出（約 1.6 倍 --dur-4），再停一下讓人看到
+    openedTimer.current = window.setTimeout(onOpened, reduceMotion() ? 0 : dur(4) * 1.75);
   }
 
   useEffect(() => {
@@ -37,7 +41,12 @@ export function Envelope({ toName, onOpen, onOpened, autoOpenMs }: Props) {
   }, []);
 
   return (
-    <button type="button" className={s.envelopeButton} onClick={open} aria-label={t("tapToOpen")}>
+    <button
+      type="button"
+      className={autoOpenMs === undefined ? `${s.envelopeButton} ${s.waiting}` : s.envelopeButton}
+      onClick={open}
+      aria-label={t("tapToOpen")}
+    >
       <span className={`${s.envelope} ${opened ? s.opened : ""}`}>
         {/* 信封背面 */}
         <svg className={s.envBack} viewBox="0 0 300 200" aria-hidden="true">

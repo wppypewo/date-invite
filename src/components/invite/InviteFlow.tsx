@@ -10,6 +10,8 @@ import { LIMITS, type Answer, type PublicInvite } from "@/lib/types";
 import { Me, Other, Stamp } from "@/components/chat/Bubbles";
 import { avoidBox, pickSpot } from "@/components/chat/dodge";
 import { readSaved } from "@/components/home/savedInvites";
+import { Swap } from "@/components/Swap";
+import { dur, ghostOut, reduceMotion, settleAncestors, useFlip } from "@/lib/motion";
 import c from "@/components/chat/chat.module.css";
 import { Countdown } from "./Countdown";
 import { Envelope } from "./Envelope";
@@ -133,7 +135,10 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
   const me = firstChar(content.toName, tf("me"));
 
   const [step, setStep] = useState<Step>("letter");
-  const [envelopeOpen, setEnvelopeOpen] = useState(false);
+  /** 換頁方向：1 從右滑入、-1 從左滑入、0 不動 */
+  const [dir, setDir] = useState(0);
+  /** 拆信遮罩：拆完先淡出（closing）再拿掉 */
+  const [envelope, setEnvelope] = useState<"closed" | "open" | "closing">("closed");
   const [muted, setMuted] = useState(false);
   const [noCount, setNoCount] = useState(0);
   const [noPos, setNoPos] = useState<{ x: number; y: number } | null>(null);
@@ -155,8 +160,10 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
   const [swapped, setSwapped] = useState(false);
   /** 從確認頁點進來改某一項：返回與選完都回確認頁 */
   const [fromReview, setFromReview] = useState(false);
-  /** 候選時段都不行，改成自己挑時間 */
+  /** 候選時段都不行，改成自己挑時間（只是畫面模式，不代表答案） */
   const [ownTime, setOwnTime] = useState(false);
+  /** 送出過的自選時間；選了候選時段就清空。答案只看它跟候選時段，切換畫面不會改到答案 */
+  const [ownIso, setOwnIso] = useState("");
 
   const chatRef = useRef<HTMLElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -167,6 +174,11 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
   const userNav = useRef(false);
   const openSent = useRef(false);
   const pendingKey = useRef<string | undefined>(undefined);
+  /** 動畫相關的延遲回呼（灑花、遮罩收起）：離開頁面時一起清掉 */
+  const laterTimers = useRef<number[]>([]);
+  const later = (fn: () => void, ms: number) => {
+    laterTimers.current.push(window.setTimeout(fn, ms));
+  };
 
   // 離開頁面時停止音樂與計時器
   useEffect(
@@ -174,6 +186,8 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
       getAudio().stopMusic();
       window.clearTimeout(timer.current);
       window.clearTimeout(typingTimer.current);
+      laterTimers.current.forEach((id) => window.clearTimeout(id));
+      confetti.reset();
     },
     [],
   );
@@ -192,6 +206,8 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setSaved(previous);
     setRevisit(true);
+    window.clearTimeout(typingTimer.current);
+    setTyping(false);
     setStep("done");
   }, [invite.id, preview]);
 
@@ -225,12 +241,13 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
     const body = bodyRef.current;
     body?.scrollTo({ top: 0 });
     body?.focus({ preventScroll: true });
-  }, [step]);
+    // 在日期頁切換「候選／自己挑」時，剛按的按鈕會消失，焦點一樣放回對話區
+  }, [step, ownTime]);
 
   // 對話變長時捲到最底下
   useEffect(() => {
     const body = bodyRef.current;
-    if (body && userNav.current) body.scrollTo({ top: body.scrollHeight, behavior: "smooth" });
+    if (body && userNav.current) body.scrollTo({ top: body.scrollHeight, behavior: reduceMotion() ? "instant" : "smooth" });
   }, [noCount, saidYes, answered, error]);
 
   // 已經過了的候選時段不給選；全部過了就改成自己挑時間
@@ -238,13 +255,14 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
   const pickFromList = openDates.length > 0 && !ownTime;
   const freeIso = freeDay && freeTime ? zonedToIso(freeDay, freeTime, content.timeZone) : "";
   const listDate = openDates.includes(date) ? date : "";
-  // 自己挑了時間就用自己挑的；只是切換過去還沒送出時，保留原本選的候選時段
-  const chosenDate = pickFromList ? listDate : freeIso || listDate;
+  // 送出過自選時間就用它；只是切換畫面、還沒送出時，保留原本選的候選時段
+  const chosenDate = ownIso || listDate;
 
-  function goTo(next: Step) {
+  function goTo(next: Step, forward = ORDER.indexOf(next) >= ORDER.indexOf(step)) {
     window.clearTimeout(timer.current);
     if (next === "review") setFromReview(false);
     userNav.current = true;
+    setDir(forward ? 1 : -1);
     setAdvancing(false);
     setError(null);
     if (next === "message") setDraft(message);
@@ -253,7 +271,9 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
   }
 
   function goNext() {
-    goTo(fromReview ? "review" : ORDER[ORDER.indexOf(step) + 1]);
+    // 從確認頁點進來改的，改完退回確認頁
+    if (fromReview) goTo("review", false);
+    else goTo(ORDER[ORDER.indexOf(step) + 1]);
   }
 
   function goNextSoon(ms = ADVANCE_MS) {
@@ -271,7 +291,8 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
 
   function editStep(target: Step) {
     getAudio().play("pop");
-    goTo(target);
+    // 點確認頁的某一列是「點進去」，跟往下一頁同方向
+    goTo(target, true);
     setFromReview(true);
   }
 
@@ -290,6 +311,10 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
   const noScale = !running ? Math.max(1 - noCount * 0.08, 0.6) : noMode === "shrink" ? 0.6 * 0.7 ** extraNo : 0.85;
   const noGone = noMode === "shrink" && running && noScale < 0.2;
   const runAway = running && noMode === "run";
+  // 「好」變大、「不要」逃跑或換位置時，兩顆按鈕從原位滑到新位置（連按也能接著滑）
+  useFlip(chatRef, `.${c.yes}, .${c.no}`, `${step}|${noCount}|${noPos?.x}|${noPos?.y}|${swapped}|${saidYes}|${noGone}`);
+  // 底部輸入區高度隨頁面改變時，上緣滑到新位置
+  useFlip(chatRef, `.${c.foot}`, `${step}|${ownTime}`);
 
   /** 台詞用完後，「不要」跳到聊天畫面裡的隨機位置，避開標題列和「好」 */
   function dodge() {
@@ -298,6 +323,7 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
     const yes = yesRef.current;
     if (!box || !no || !yes) return;
     const area = box.getBoundingClientRect();
+    settleAncestors(no, box);
     const bw = no.offsetWidth;
     const bh = no.offsetHeight;
     const yesRect = avoidBox(area, yes.getBoundingClientRect());
@@ -324,6 +350,8 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
     if (!running) pressNo();
     else if (noMode === "shrink") {
       getAudio().play("boing");
+      // 這一下會縮到看不見：留一個殘影淡出，不是突然不見
+      if (noScale * 0.7 < 0.2) ghostOut(noRef.current);
       setNoCount((n) => n + 1);
     } else evade();
   }
@@ -342,6 +370,7 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
 
   function sayYes() {
     getAudio().play("chime");
+    ghostOut(noRef.current);
     userNav.current = true;
     setSaidYes(true);
     goNextSoon(1200);
@@ -431,8 +460,9 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
           scalar: 2,
           colors: ["#d93a4a", "#ff8fa0", "#07c160"],
         });
-      burst(0.2);
-      window.setTimeout(() => burst(0.8), 250);
+      // 第一波對齊「約好了」泡泡（延遲 300ms）出現，第二波接著從另一邊
+      later(() => burst(0.2), 300);
+      later(() => burst(0.8), 550);
     }
   }
 
@@ -442,8 +472,10 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
     if (openDates.includes(saved.date)) {
       setDate(saved.date);
       setFreeDay("");
+      setOwnIso("");
       setOwnTime(false);
     } else {
+      setOwnIso(saved.date);
       setOwnTime(openDates.length > 0);
       const local = zonedParts(saved.date, content.timeZone);
       setFreeDay(local.day);
@@ -456,7 +488,7 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
     setSaidYes(true);
     setAnswered([]);
     getAudio().play("pop");
-    goTo("review");
+    goTo("review", true);
   }
 
   function sendFreeDate(event: FormEvent) {
@@ -468,6 +500,7 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
       return;
     }
     setError(null);
+    setOwnIso(freeIso);
     answer("date");
   }
 
@@ -497,7 +530,7 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
               onClick={() => {
                 // 這一下就是使用者手勢：先解鎖音效，信封出現後自動拆開
                 getAudio().unlock();
-                setEnvelopeOpen(true);
+                setEnvelope("open");
               }}
             >
               <span className={c.letterTop}>
@@ -576,8 +609,9 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
             <h1 className={c.ask}>{t("dateTitle")}</h1>
           </Other>
           {zone && <p className={c.stamp}>{tx("zoneNote", { zone })}</p>}
+          {/* key 不同：在候選時段與自己挑之間切換時，泡泡重新冒出來，看得出內容換了 */}
           {pickFromList ? (
-            <Other avatar={them} wide delay={200}>
+            <Other key="list" avatar={them} wide delay={200}>
               <div className={c.options}>
                 {openDates.map((iso) => {
                   const parts = formatDateParts(iso, locale, content.timeZone);
@@ -592,6 +626,7 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
                         setDate(iso);
                         // 選了候選時段，就清掉之前自己挑的時間
                         setFreeDay("");
+                        setOwnIso("");
                         answer("date");
                       }}
                     >
@@ -605,7 +640,7 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
               </div>
             </Other>
           ) : (
-            <Other avatar={them} delay={200}>
+            <Other key="free" avatar={them} delay={200}>
               {tx("dateFree")}
             </Other>
           )}
@@ -615,7 +650,7 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
       if (pickFromList) {
         // 給的時段都不行時的出口
         foot = (
-          <div className={c.quick}>
+          <div key="other" className={c.quick}>
             <button type="button" className={c.qr} disabled={advancing} onClick={() => setOwnTime(true)}>
               {tx("otherTime")}
             </button>
@@ -623,28 +658,37 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
         );
       } else {
         foot = (
-          <form className={c.inputBar} onSubmit={sendFreeDate} noValidate>
-            <input
-              className={c.textInput}
-              type="date"
-              min={todayIn(content.timeZone)}
-              max={lastDayIn(content.timeZone)}
-              value={freeDay}
-              aria-label={tx("dateLabel")}
-              onChange={(e) => setFreeDay(e.target.value)}
-            />
-            <input
-              className={`${c.textInput} ${c.timeInput}`}
-              type="time"
-              step={900}
-              value={freeTime}
-              aria-label={tx("timeLabel")}
-              onChange={(e) => setFreeTime(e.target.value)}
-            />
-            <button type="submit" className={c.send} disabled={!freeDay || !freeTime || advancing}>
-              {tx("send")}
-            </button>
-          </form>
+          <>
+            {openDates.length > 0 && (
+              <div key="list" className={c.quick}>
+                <button type="button" className={c.qr} disabled={advancing} onClick={() => setOwnTime(false)}>
+                  {tx("backToList")}
+                </button>
+              </div>
+            )}
+            <form className={c.inputBar} onSubmit={sendFreeDate} noValidate>
+              <input
+                className={c.textInput}
+                type="date"
+                min={todayIn(content.timeZone)}
+                max={lastDayIn(content.timeZone)}
+                value={freeDay}
+                aria-label={tx("dateLabel")}
+                onChange={(e) => setFreeDay(e.target.value)}
+              />
+              <input
+                className={`${c.textInput} ${c.timeInput}`}
+                type="time"
+                step={900}
+                value={freeTime}
+                aria-label={tx("timeLabel")}
+                onChange={(e) => setFreeTime(e.target.value)}
+              />
+              <button type="submit" className={c.send} disabled={!freeDay || !freeTime || advancing}>
+                {tx("send")}
+              </button>
+            </form>
+          </>
         );
       }
       break;
@@ -761,7 +805,7 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
       foot = (
         <div className={c.submitBar}>
           <button type="button" className={c.bigBtn} disabled={sending || !chosenDate || !food || !activity} onClick={submit}>
-            {sending ? t("submitting") : t("submit")}
+            <Swap active={sending} off={t("submit")} on={t("submitting")} />
           </button>
         </div>
       );
@@ -786,22 +830,31 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
         <header className={c.bar}>
           <button
             type="button"
-            className={c.barBack}
+            className={backTarget ? c.barBack : `${c.barBack} ${c.barHidden}`}
             aria-label={tf("back")}
-            style={backTarget ? undefined : { visibility: "hidden" }}
             disabled={sending}
-            onClick={() => backTarget && goTo(backTarget)}
+            onClick={() => backTarget && goTo(backTarget, false)}
           >
             <span aria-hidden="true">‹</span>
           </button>
           <p className={c.barTitle} aria-live="off">
-            {typing ? <span className={c.typing}>{tx("typing")}</span> : content.fromName}
+            {typing ? (
+              <span key="typing" className={`${c.typing} ${c.barSwap}`}>
+                {tx("typing")}
+              </span>
+            ) : (
+              <span key="name" className={c.barSwap}>
+                {content.fromName}
+              </span>
+            )}
           </p>
           <button type="button" className={c.barSound} aria-label={muted ? tx("soundOn") : tx("soundOff")} onClick={toggleSound}>
-            <span aria-hidden="true">{muted ? "🔇" : "🔊"}</span>
+            <span key={String(muted)} aria-hidden="true">
+              {muted ? "🔇" : "🔊"}
+            </span>
           </button>
         </header>
-        <div ref={bodyRef} key={step} className={c.body} tabIndex={-1} aria-live="polite">
+        <div ref={bodyRef} key={step} className={c.body} data-dir={dir} data-quick={fromReview || dir === -1} tabIndex={-1} aria-live="polite">
           <Stamp locale={locale} />
           {preview && <p className={c.stamp}>{tx("previewNote")}</p>}
           {body}
@@ -811,10 +864,11 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
             </Other>
           )}
         </div>
-        {foot && <div className={c.foot}>{foot}</div>}
+        {/* 沒有底部按鈕的頁也留著空的 foot，換頁時它的上緣才有「從哪滑到哪」 */}
+        <div className={c.foot}>{foot}</div>
 
-        {envelopeOpen && (
-          <div className={c.overlay}>
+        {envelope !== "closed" && (
+          <div className={envelope === "closing" ? `${c.overlay} ${c.overlayOut}` : c.overlay}>
             <Envelope
               toName={content.toName}
               autoOpenMs={650}
@@ -825,8 +879,10 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
                 if (content.music) audio.startMusic();
               }}
               onOpened={() => {
-                setEnvelopeOpen(false);
+                // 問句頁先在遮罩底下排好，遮罩再淡出：信紙像是攤開成聊天
                 goTo("ask");
+                setEnvelope("closing");
+                later(() => setEnvelope("closed"), reduceMotion() ? 0 : dur(3));
               }}
             />
           </div>
