@@ -70,7 +70,12 @@
 - Gemini 沒採用：照片併進問句頁、後台加分享工具、偵測內建瀏覽器處理 .ics、清掉約 38 個沒用到的訊息鍵（privacy 相關是動態取用）、後台刪除改自訂對話框（目前仍是 `window.confirm`）
 
 ## 部署與真機
-- [ ] 部署到 Vercel（需要使用者登入 Vercel、開 Neon、Blob、Upstash）
+- [x] 部署到 Vercel（2026-12-02）：正式網址 https://date-invite-kappa-ebon.vercel.app（`date-invite.vercel.app` 已被別人用），GitHub `wppypewo/date-invite`（public）push 到 `main` 自動部署
+  - Neon：帳號 wppypewo 的專案 date-invite，AWS Singapore；`DATABASE_URL` 只設在 Production。連線過程留下一個用不到的 `vercel-dev` 分支
+  - Upstash for Redis：新開的 Free 資料庫，Singapore，變數前綴 `KV`；舊的 `upstash-kv-citron-ball` 沒動
+  - Blob：`date-invite-photos`，Public，香港 hkg1
+  - 函式區域 `vercel.json` 設 `sin1`；`IP_HASH_SALT`、`CRON_SECRET` 由使用者在後台設定（`CRON_SECRET` 不能有結尾換行，產生時要 `tr -d '\n'`）
+  - 線上實測：建立（含照片上傳 Blob）、拆信、回覆、修改回覆覆蓋同一筆、後台、刪除（照片一起刪）、cron 無密鑰 401
 - [ ] 真機測試：IG／LINE 內建瀏覽器的 .ics 下載、分享、複製、音效
 
 ## 已知限制
