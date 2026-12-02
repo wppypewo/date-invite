@@ -1,49 +1,222 @@
+/*
+ * 視覺系統：手繪貼紙風
+ * 形狀規則：卡片用不規則手繪圓角（--wobble）；按鈕與標籤用膠囊；輸入框 14px
+ * 顏色：單一強調色（番茄紅），紙張底色＋墨水藍文字；深色模式整頁切換
+ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --paper: #fff7ea;
+  --paper-2: #ffeed6;
+  --card: #fffdf8;
+  --ink: #2e2a47;
+  --ink-soft: #5b5672;
+  --accent: #d93a4a;
+  --on-accent: #ffffff;
+  --accent-soft: #ffd9d3;
+  --danger: #b4232f;
+  --line: 2.5px solid var(--ink);
+  --sticker: 3px 3px 0 var(--ink);
+  --sticker-lg: 5px 5px 0 var(--ink);
+  --wobble: 255px 18px 225px 16px / 16px 225px 18px 255px;
+  --wobble-2: 20px 240px 18px 230px / 230px 16px 240px 20px;
+  --radius-input: 14px;
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --font: var(--font-huninn), "PingFang TC", "PingFang SC", "Microsoft JhengHei", system-ui, sans-serif;
+  color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --paper: #1e1b2c;
+    --paper-2: #29253d;
+    --card: #2b2740;
+    --ink: #fff1e0;
+    --ink-soft: #cbc3db;
+    --accent: #ff6b78;
+    --on-accent: #1e1b2c;
+    --accent-soft: #4a2a3a;
+    --danger: #ff8a93;
+    color-scheme: dark;
   }
-}
-
-html {
-  height: 100%;
-}
-
-html,
-body {
-  max-width: 100vw;
-  overflow-x: hidden;
-}
-
-body {
-  min-height: 100%;
-  display: flex;
-  flex-direction: column;
-  color: var(--foreground);
-  background: var(--background);
-  font-family: Arial, Helvetica, sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
 }
 
 * {
   box-sizing: border-box;
-  padding: 0;
+}
+
+html,
+body {
   margin: 0;
+  padding: 0;
+}
+
+body {
+  min-height: 100dvh;
+  background-color: var(--paper);
+  /* 方格筆記紙紋理 */
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--ink) 6%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--ink) 6%, transparent) 1px, transparent 1px);
+  background-size: 28px 28px;
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 17px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
 }
 
 a {
   color: inherit;
-  text-decoration: none;
 }
 
-@media (prefers-color-scheme: dark) {
-  html {
-    color-scheme: dark;
+img {
+  max-width: 100%;
+  display: block;
+}
+
+:focus-visible {
+  outline: 3px dashed var(--accent);
+  outline-offset: 3px;
+}
+
+/* ---------- 按鈕 ---------- */
+.btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4em;
+  min-height: 48px;
+  padding: 0.55em 1.4em;
+  border: var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1.05rem;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  box-shadow: var(--sticker);
+  transition:
+    transform 0.18s var(--ease-out),
+    box-shadow 0.18s var(--ease-out),
+    background-color 0.18s;
+  touch-action: manipulation;
+  user-select: none;
+}
+
+.btn:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+.btn:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--ink);
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: var(--sticker);
+}
+
+.btn-primary {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.btn-small {
+  min-height: 44px;
+  padding: 0.3em 1em;
+  font-size: 0.95rem;
+  box-shadow: 2px 2px 0 var(--ink);
+}
+
+.btn-text {
+  appearance: none;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  padding: 0.4em 0.2em;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 0.95rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* ---------- 表單 ---------- */
+.field {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.label {
+  font-size: 1.05rem;
+}
+
+.help {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+
+.error-text {
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.9rem;
+}
+
+.input {
+  width: 100%;
+  min-height: 48px;
+  padding: 0.55em 0.8em;
+  border: var(--line);
+  border-radius: var(--radius-input);
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  /* 16px 以上，避免 iOS 聚焦時自動放大 */
+  font-size: 1rem;
+}
+
+.input::placeholder {
+  color: color-mix(in srgb, var(--ink-soft) 85%, transparent);
+}
+
+.input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+/* ---------- 手繪卡片 ---------- */
+.wobble-card {
+  background: var(--card);
+  border: var(--line);
+  border-radius: var(--wobble);
+  box-shadow: var(--sticker-lg);
+}
+
+/* 螢幕閱讀器專用 */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

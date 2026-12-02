@@ -39,3 +39,10 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# 本機開發資料
+/.data
+!.env.example
+
+# 本機 Claude Code 設定
+/.claude/

@@ -1,0 +1,148 @@
+/* 首頁：手機優先，900px 以上 hero 改左右兩欄 */
+
+.hero {
+  display: grid;
+  gap: 36px;
+  padding: 12px 0 56px;
+}
+
+.heroText {
+  display: grid;
+  align-content: center;
+  gap: 18px;
+}
+
+.headline {
+  margin: 0;
+  font-size: clamp(2.1rem, 9vw, 3.4rem);
+  font-weight: 400;
+  line-height: 1.22;
+  text-wrap: balance;
+}
+
+/* 螢光筆底線 */
+.headline mark {
+  background: linear-gradient(transparent 58%, var(--accent-soft) 58%, var(--accent-soft) 92%, transparent 92%);
+  color: inherit;
+  padding: 0 0.05em;
+}
+
+.sub {
+  max-width: 30em;
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 1.1rem;
+}
+
+.cta {
+  justify-self: start;
+  font-size: 1.15rem;
+}
+
+.demo {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+}
+
+.demoHint {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.95rem;
+  rotate: -2deg;
+}
+
+@media (min-width: 900px) {
+  .hero {
+    grid-template-columns: 1.05fr 1fr;
+    align-items: center;
+    min-height: calc(100dvh - 64px);
+    padding: 0 0 48px;
+  }
+}
+
+/* ---------- 建立區：聊天框＋建立過的邀請 ---------- */
+.write {
+  display: grid;
+  gap: 32px;
+  width: min(100%, 640px);
+  margin: 0 auto;
+  scroll-margin-top: 0;
+}
+
+.sectionTitle {
+  margin: 0 0 4px;
+  font-size: 1.25rem;
+}
+
+.saved {
+  display: grid;
+  gap: 8px;
+  width: min(100%, 640px);
+  margin: 16px auto 40px;
+}
+
+.saved ul {
+  display: grid;
+  gap: 10px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.saved li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.saved li > span {
+  flex: 1;
+  min-width: 8em;
+}
+
+.savedName {
+  display: grid;
+}
+
+.savedStatus {
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+}
+
+.savedOpen {
+  position: relative;
+}
+
+/* 新回覆紅點：貼在「看回覆」按鈕右上角 */
+.badge {
+  position: absolute;
+  top: -9px;
+  right: -9px;
+  display: grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border: 2px solid var(--paper);
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 12px;
+  line-height: 1;
+}
+
+/* 移除後的復原列 */
+.undoBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin: 4px 0 0;
+  padding: 8px 8px 8px 14px;
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  background: var(--card);
+}

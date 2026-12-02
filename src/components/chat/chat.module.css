@@ -1,0 +1,924 @@
+/*
+ * 建立邀請：仿微信聊天視窗，一頁一題
+ * 灰底、白色（對方）與綠色（自己）泡泡、方形圓角頭像、底部輸入列
+ * 手機滿版、高度一個螢幕；640px 以上變成手機框，套網站的貼紙陰影
+ */
+.chat {
+  --wx-bg: #ededed;
+  --wx-bar: #ededed;
+  --wx-other: #ffffff;
+  --wx-self: #95ec69;
+  --wx-self-text: #191919;
+  --wx-text: #191919;
+  --wx-sub: #6b6b6b;
+  --wx-foot: #f7f7f7;
+  --wx-line: #d9d9d9;
+  --wx-green: #07c160;
+  --wx-on-green: #ffffff;
+  --wx-danger: #d0312d;
+  --wx-me: #576b95;
+
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  /* 手機：左右貼齊螢幕邊緣（抵銷頁面 16px 邊距） */
+  width: calc(100% + 32px);
+  height: min(100svh, 780px);
+  margin-inline: -16px;
+  overflow: hidden;
+  background: var(--wx-bg);
+  color: var(--wx-text);
+  font-size: 16px;
+  line-height: 1.5;
+  border-block: 1px solid var(--wx-line);
+}
+
+@media (prefers-color-scheme: dark) {
+  .chat {
+    --wx-bg: #111111;
+    --wx-bar: #1b1b1b;
+    --wx-other: #2c2c2c;
+    --wx-self: #3eb575;
+    --wx-self-text: #0d1a10;
+    --wx-text: #e8e8e8;
+    --wx-sub: #a3a3a3;
+    --wx-foot: #1b1b1b;
+    --wx-line: #333333;
+    --wx-green: #07c160;
+    --wx-on-green: #ffffff;
+    --wx-danger: #ff6b6b;
+    --wx-me: #7d8fba;
+  }
+}
+
+@media (min-width: 640px) {
+  .chat {
+    justify-self: center;
+    width: min(100%, 420px);
+    height: 760px;
+    margin-inline: 0;
+    border: var(--line);
+    border-radius: 28px;
+    box-shadow: var(--sticker-lg);
+  }
+}
+
+/* ---------- 頂部列 ---------- */
+.bar {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) 48px;
+  align-items: center;
+  height: 52px;
+  padding: 0 4px;
+  background: var(--wx-bar);
+  border-bottom: 1px solid var(--wx-line);
+}
+
+.barBack {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--wx-text);
+  font: inherit;
+  font-size: 2rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.barTitle {
+  margin: 0;
+  overflow: hidden;
+  font-size: 17px;
+  text-align: center;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.barTitle span {
+  color: var(--wx-sub);
+  font-size: 15px;
+}
+
+
+/* ---------- 對話區 ---------- */
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 12px 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.body:focus {
+  outline: none;
+}
+
+.row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  animation: pop 0.28s var(--ease-out) both;
+  animation-delay: var(--d, 0ms);
+}
+
+.mine {
+  justify-content: flex-end;
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row {
+    animation-delay: 0ms;
+  }
+}
+
+.avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 6px;
+  font-size: 18px;
+  line-height: 1;
+  user-select: none;
+}
+
+.avatarBot {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.avatarMe {
+  background: var(--wx-me);
+  color: #ffffff;
+  font-size: 17px;
+}
+
+.bubble {
+  position: relative;
+  min-height: 40px;
+  max-width: calc(100% - 104px);
+  padding: 8px 12px;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+
+/* 泡泡的小尾巴 */
+.bubble::before {
+  content: "";
+  position: absolute;
+  top: 14px;
+  border: 6px solid transparent;
+}
+
+.other {
+  background: var(--wx-other);
+}
+
+.other::before {
+  left: -6px;
+  border-left-width: 0;
+  border-right-color: var(--wx-other);
+}
+
+.self {
+  background: var(--wx-self);
+  color: var(--wx-self-text);
+}
+
+.self::before {
+  right: -6px;
+  border-right-width: 0;
+  border-left-color: var(--wx-self);
+}
+
+.error {
+  color: var(--wx-danger);
+}
+
+.wide {
+  width: calc(100% - 56px);
+  max-width: none;
+  padding: 4px 0;
+}
+
+.bare {
+  max-width: calc(100% - 104px);
+}
+
+.photo {
+  width: 132px;
+  height: 132px;
+  object-fit: cover;
+  border-radius: 6px;
+}
+
+/* 自己訊息左邊的刪除鈕：視覺 24px、觸控 44px */
+.remove {
+  display: grid;
+  flex: none;
+  place-items: center;
+  align-self: center;
+  width: 44px;
+  height: 44px;
+  margin-right: -6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--wx-sub);
+  font: inherit;
+  cursor: pointer;
+}
+
+.remove span {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  font-size: 15px;
+  line-height: 1;
+}
+
+/* ---------- 確認頁的摘要 ---------- */
+.summary {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.summary li + li {
+  border-top: 1px solid var(--wx-line);
+}
+
+.summary button {
+  display: grid;
+  grid-template-columns: 5.5em minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 12px;
+  border: 0;
+  background: none;
+  color: var(--wx-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.summary button:active {
+  background: color-mix(in srgb, var(--wx-text) 6%, transparent);
+}
+
+.sumLabel {
+  color: var(--wx-sub);
+  font-size: 14px;
+}
+
+.sumValue {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+/* 值下面的小字：對方在別的時區時標出時區 */
+.sumSub {
+  display: block;
+  color: var(--wx-sub);
+  font-size: 13px;
+}
+
+/* ---------- 底部 ---------- */
+.foot {
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--wx-foot);
+  border-top: 1px solid var(--wx-line);
+}
+
+.quick {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 12px;
+}
+
+.quick + .inputBar {
+  padding-top: 0;
+}
+
+.qr {
+  display: inline-grid;
+  text-decoration: none;
+  place-items: center;
+  min-height: 48px;
+  padding: 0 18px;
+  border: 1px solid var(--wx-line);
+  border-radius: 999px;
+  background: var(--wx-other);
+  color: var(--wx-text);
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.qr:active {
+  background: color-mix(in srgb, var(--wx-other) 85%, var(--wx-text));
+}
+
+.qr:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.qrGo {
+  border-color: var(--wx-green);
+  color: var(--wx-green);
+}
+
+.qrFile:has(input:focus-visible) {
+  outline: 3px dashed var(--accent);
+  outline-offset: 3px;
+}
+
+.inputBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px 10px;
+}
+
+.textInput {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--wx-other);
+  color: var(--wx-text);
+  font: inherit;
+  /* 16px 以上，避免 iOS 聚焦時自動放大 */
+  font-size: 16px;
+}
+
+.textInput::placeholder {
+  color: var(--wx-sub);
+}
+
+.textInput:disabled {
+  opacity: 0.6;
+}
+
+.send {
+  flex: none;
+  min-height: 48px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--wx-green);
+  color: var(--wx-on-green);
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.send:disabled {
+  background: color-mix(in srgb, var(--wx-sub) 35%, var(--wx-foot));
+  color: var(--wx-sub);
+  cursor: not-allowed;
+}
+
+.submitBar {
+  display: grid;
+  gap: 6px;
+  padding: 12px 12px 8px;
+}
+
+.bigBtn {
+  min-height: 56px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--wx-green);
+  color: var(--wx-on-green);
+  font: inherit;
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.bigBtn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.agree {
+  margin: 0;
+  color: var(--wx-sub);
+  font-size: 13px;
+  text-align: center;
+}
+
+/* ---------- 完成頁：泡泡裡的連結卡 ---------- */
+.cardBody {
+  display: grid;
+  gap: 12px;
+  padding: 10px 12px;
+}
+
+.buttonRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.linkText {
+  margin: 0;
+  color: var(--wx-sub);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.warn {
+  margin: 0;
+  color: var(--wx-sub);
+  font-size: 14px;
+}
+
+/* 聊天框裡的共用元件改成微信的平面樣式 */
+.chat :global(.label) {
+  color: var(--wx-sub);
+  font-size: 14px;
+}
+
+.chat :global(.input) {
+  min-height: 44px;
+  border: 1px solid var(--wx-line);
+  border-radius: 6px;
+  background: var(--wx-foot);
+  color: var(--wx-text);
+}
+
+.chat :global(.btn) {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--wx-line);
+  border-radius: 6px;
+  background: var(--wx-other);
+  color: var(--wx-text);
+  font-size: 15px;
+  box-shadow: none;
+  transform: none;
+}
+
+.chat :global(.btn-primary) {
+  border-color: var(--wx-green);
+  background: var(--wx-green);
+  color: var(--wx-on-green);
+}
+
+/* 聚焦框改成微信綠，畫在元件內側，不被裁掉 */
+.textInput:focus-visible,
+.chat :global(.input):focus-visible {
+  outline: 2px solid var(--wx-green);
+  outline-offset: -2px;
+}
+
+.qr:focus-visible,
+.send:focus-visible,
+.bigBtn:focus-visible,
+.remove:focus-visible,
+.barBack:focus-visible,
+.summary button:focus-visible {
+  outline: 2px solid var(--wx-green);
+  outline-offset: 2px;
+}
+
+.summary button:focus-visible {
+  outline-offset: -2px;
+}
+
+/* ================= 邀請頁（對方看到的） ================= */
+.invitePage {
+  display: grid;
+  justify-items: center;
+  min-height: 100svh;
+}
+
+/* 邀請頁：手機滿版一個螢幕，不抵銷頁面邊距 */
+.full {
+  width: 100%;
+  height: 100svh;
+  margin-inline: 0;
+  border-block: 0;
+}
+
+@media (min-width: 640px) {
+  .invitePage {
+    align-content: center;
+    gap: 8px;
+    padding: 24px 16px;
+  }
+
+  .full {
+    width: min(100%, 420px);
+    height: min(780px, calc(100svh - 96px));
+    border: var(--line);
+  }
+}
+
+.report {
+  padding: 8px 16px 24px;
+  text-align: center;
+}
+
+.barSound {
+  composes: barBack;
+  font-size: 1.2rem;
+}
+
+/* 每頁第一句話是該頁標題，外觀和一般訊息一樣 */
+.ask {
+  margin: 0;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 400;
+}
+
+/* 信件訊息卡：仿聊天軟體裡的卡片訊息 */
+.letter {
+  display: grid;
+  width: 240px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 6px;
+  background: #c8414f;
+  color: #ffffff;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.letter:active {
+  filter: brightness(0.94);
+}
+
+.letter:focus-visible {
+  outline: 2px solid var(--wx-green);
+  outline-offset: 2px;
+}
+
+.letterTop {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 14px 16px;
+}
+
+.letterIcon {
+  font-size: 32px;
+  line-height: 1;
+}
+
+.letterTitle {
+  display: block;
+  font-size: 16px;
+}
+
+.letterTap {
+  display: block;
+  font-size: 13px;
+  opacity: 0.85;
+}
+
+.letterFoot {
+  padding: 4px 14px;
+  background: var(--wx-other);
+  color: var(--wx-sub);
+  font-size: 12px;
+}
+
+/* 拆信：蓋在聊天框上 */
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: color-mix(in srgb, var(--paper) 94%, transparent);
+  color: var(--ink);
+  animation: fade 0.2s var(--ease-out) both;
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* 問句頁：好／不要 */
+.answerRow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(16px + (var(--yes-scale, 1) - 1) * 60px);
+  min-height: 104px;
+  padding: 12px;
+}
+
+.yes,
+.no {
+  min-width: 112px;
+  min-height: 56px;
+  padding: 0 26px;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 20px;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  transition:
+    transform 0.25s var(--ease-spring),
+    left 0.3s var(--ease-out),
+    top 0.3s var(--ease-out);
+}
+
+.yes {
+  border: 0;
+  background: var(--wx-green);
+  color: var(--wx-on-green);
+  transform: scale(var(--yes-scale, 1));
+}
+
+.no {
+  border: 1px solid var(--wx-line);
+  background: var(--wx-other);
+  color: var(--wx-text);
+  transform: scale(var(--no-scale, 1));
+}
+
+.yes:disabled,
+.no:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.yes:focus-visible,
+.no:focus-visible {
+  outline: 2px solid var(--wx-green);
+  outline-offset: 3px;
+}
+
+/* 台詞用完：在整個聊天框裡亂跳 */
+.noRunning {
+  position: absolute;
+  z-index: 4;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.18);
+}
+
+/* 選項清單（白色泡泡裡） */
+.options {
+  display: grid;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 14px;
+  border: 0;
+  background: none;
+  color: var(--wx-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.option + .option {
+  border-top: 1px solid var(--wx-line);
+}
+
+.option:active {
+  background: color-mix(in srgb, var(--wx-text) 6%, transparent);
+}
+
+.option[aria-pressed="true"] {
+  color: var(--wx-green);
+}
+
+.option[aria-pressed="true"]::after {
+  content: "✓";
+  margin-left: auto;
+}
+
+.option:focus-visible {
+  outline: 2px solid var(--wx-green);
+  outline-offset: -2px;
+}
+
+.optionEmoji {
+  font-size: 22px;
+  line-height: 1;
+}
+
+.optionSub {
+  margin-left: auto;
+  color: var(--wx-sub);
+  font-size: 14px;
+}
+
+.option[aria-pressed="true"] .optionSub {
+  margin-left: 8px;
+}
+
+.timeInput {
+  flex: 0 0 8.6em;
+  padding-inline: 8px;
+}
+
+/* 完成頁 */
+/* 確認單圖片和下面的「存下確認單」 */
+.cardWrap {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+
+.cardImage {
+  width: min(100%, 260px);
+  border-radius: 6px;
+  -webkit-touch-callout: default;
+}
+
+.cardSkeleton {
+  width: min(100%, 260px);
+  aspect-ratio: 4 / 5;
+  border-radius: 6px;
+  background: var(--wx-other);
+}
+
+.countdownLabel {
+  margin: 0 0 8px;
+  color: var(--wx-sub);
+  font-size: 14px;
+  text-align: center;
+}
+
+.countdown {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+
+.unit {
+  display: grid;
+  justify-items: center;
+  min-width: 54px;
+  padding: 6px 4px;
+  border-radius: 6px;
+  background: var(--wx-foot);
+}
+
+.num {
+  font-size: 1.5rem;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.unitLabel {
+  color: var(--wx-sub);
+  font-size: 12px;
+}
+
+/* 問句頁：三種語氣的範例，一行一種 */
+.toneLine {
+  display: grid;
+  /* 標籤欄固定寬（最長「越變越小」4 個字），各行內容才會對齊 */
+  grid-template-columns: 4.5em 1fr;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.toneLine b {
+  font-weight: 400;
+  color: var(--wx-me);
+}
+
+/* 問句頁：現成問句前的語氣小標 */
+.toneTag {
+  flex: none;
+  min-width: 3em;
+  color: var(--wx-me);
+  font-size: 14px;
+}
+
+/* 自己的寬泡泡：選項膠囊排成幾行 */
+.selfWide {
+  width: calc(100% - 56px);
+  max-width: none;
+  padding: 10px;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding-left: 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--wx-other) 75%, transparent);
+  color: var(--wx-text);
+}
+
+/* 只剩一個時沒有刪除鈕，右邊補回內距 */
+.chip:not(:has(button)) {
+  padding-right: 12px;
+}
+
+.chipRemove {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--wx-sub);
+  font: inherit;
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.chipRemove:focus-visible {
+  outline: 2px solid var(--wx-green);
+  outline-offset: -4px;
+  border-radius: 50%;
+}
+
+/* 每頁頂端的時間 */
+.stamp {
+  align-self: center;
+  min-height: 1.2em;
+  margin: -6px 0 0;
+  color: var(--wx-sub);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 標題列：對方正在輸入… */
+.typing {
+  color: var(--wx-sub);
+  font-size: 15px;
+}
+
+/* 換位置模式：「好」和「不要」對調 */
+.swapped {
+  flex-direction: row-reverse;
+}
+
+/* 首頁示範：縮小的聊天框，手機與桌面都是卡片 */
+.chat.mini {
+  justify-self: center;
+  width: min(100%, 360px);
+  height: 440px;
+  margin-inline: 0;
+  border: var(--line);
+  border-radius: 24px;
+  box-shadow: var(--sticker-lg);
+}
+
+.mini .answerRow {
+  min-height: 88px;
+}

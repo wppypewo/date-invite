@@ -1,0 +1,99 @@
+/* 共用元件：複製欄、頂部列、語言切換、頁面容器 */
+
+.page {
+  width: min(100%, 1120px);
+  margin: 0 auto;
+  padding: 0 16px 64px;
+}
+
+.narrow {
+  width: min(100%, 560px);
+  margin: 0 auto;
+  padding: 24px 16px 64px;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 64px;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 8px;
+  font-size: 1.25rem;
+  text-decoration: none;
+}
+
+.brandMark {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: var(--line);
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 1rem;
+  rotate: -8deg;
+}
+
+.langs {
+  display: flex;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.langs a {
+  display: inline-grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 8px;
+  border-radius: 999px;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+  text-decoration: none;
+}
+
+.langs a[aria-current="true"] {
+  border: 2px solid var(--ink);
+  color: var(--ink);
+  background: var(--card);
+}
+
+.copyField {
+  display: grid;
+  gap: 6px;
+}
+
+.copyRow {
+  display: flex;
+  gap: 8px;
+}
+
+.copyRow input {
+  min-width: 0;
+  flex: 1;
+  font-size: 0.9rem;
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 16px;
+  padding: 32px 16px 40px;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+
+.footer p {
+  margin: 0;
+}
