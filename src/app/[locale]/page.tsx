@@ -14,7 +14,7 @@ export default async function HomePage() {
   const defaults = DEFAULTS[locale];
 
   return (
-    <>
+    <div className={s.field}>
       <div className={ui.page}>
         <SiteHeader path="/" />
         <main>
@@ -23,7 +23,11 @@ export default async function HomePage() {
           <section className={s.hero}>
             <div className={s.heroText}>
               <h1 className={s.headline}>
-                {t.rich("headline", { mark: (chunks) => <mark>{chunks}</mark> })}
+                {t.rich("headline", {
+                  mark: (chunks) => <mark>{chunks}</mark>,
+                  // 中文標題的詞組不拆開（例如「做成一台」不會斷成「做成一／台」）
+                  nb: (chunks) => <span className={s.nb}>{chunks}</span>,
+                })}
               </h1>
               <p className={s.sub}>{t("sub")}</p>
               <a href="#write" className={`btn btn-primary ${s.cta}`}>
@@ -39,6 +43,6 @@ export default async function HomePage() {
         </main>
       </div>
       <SiteFooter />
-    </>
+    </div>
   );
 }

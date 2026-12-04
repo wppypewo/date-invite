@@ -1,0 +1,1388 @@
+/*
+ * 拍貼機：建立邀請與收信流程共用的全螢幕機台畫面
+ * 結構：上方 hud（返回、底片格、喇叭）／中間 stage（大字題目＋貼紙卡，可捲動）／下方 foot（大按鈕）
+ * 場地色用 data-field 換：pink、blue、lemon；網點與閃粉是拍貼機背景的花樣
+ */
+
+.booth {
+  --title-fill: #1a1033;
+  --title-stroke: #ffffff;
+  --tile-border: #ffffff;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+  isolation: isolate;
+  background-color: var(--field);
+  background-image: radial-gradient(circle, var(--field-dot) 2.4px, transparent 3px);
+  background-size: 22px 22px;
+  color: var(--on-field);
+  transition: background-color var(--dur-3) var(--ease-out);
+}
+
+.booth[data-field="blue"] {
+  --field: var(--blue);
+  /* 網點用深藍：白點會把底色提亮，白字壓在上面對比掉到 3.2 */
+  --field-dot: rgba(8, 24, 110, 0.32);
+  --on-field: #ffffff;
+}
+
+.booth[data-field="lemon"] {
+  --field: var(--lemon);
+  --field-dot: rgba(255, 62, 165, 0.24);
+  --on-field: #1a1033;
+}
+
+@media (prefers-color-scheme: dark) {
+  .booth {
+    --title-fill: #fff2fb;
+    --title-stroke: #1a0b2b;
+    --tile-border: var(--card);
+  }
+
+  .booth[data-field="blue"] {
+    --field: #102470;
+    --field-dot: rgba(46, 107, 255, 0.3);
+  }
+
+  .booth[data-field="lemon"] {
+    --field: #2c1458;
+    --field-dot: rgba(244, 255, 58, 0.18);
+    --on-field: #fff2fb;
+  }
+}
+
+/* 收信：手機滿版；大螢幕變成一台直立機台 */
+.full {
+  height: 100dvh;
+}
+
+@media (min-width: 640px) {
+  .full {
+    width: 440px;
+    height: min(100dvh - 48px, 880px);
+    margin: 24px auto;
+    border: 8px solid #ffffff;
+    border-radius: 44px;
+    box-shadow: var(--lift);
+  }
+}
+
+/* 首頁裡的建立機台 */
+.embedded {
+  width: 100%;
+  max-width: 520px;
+  height: min(88dvh, 780px);
+  margin: 0 auto;
+  border: 6px solid #ffffff;
+  border-radius: 36px;
+  box-shadow: var(--lift);
+}
+
+/* 手機上建立機台跟收信一樣滿版：拿掉外框、貼齊螢幕兩側 */
+@media (max-width: 639px) {
+  .embedded {
+    width: calc(100% + 32px);
+    max-width: none;
+    height: 100dvh;
+    margin: 0 -16px;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+
+/* 首頁示範的小機台 */
+.mini {
+  width: 100%;
+  max-width: 400px;
+  height: 500px;
+  margin: 0 auto;
+  border: 6px solid #ffffff;
+  border-radius: 32px;
+  box-shadow: var(--lift);
+}
+
+@media (prefers-color-scheme: dark) {
+  .full,
+  .embedded,
+  .mini {
+    border-color: #3a2560;
+  }
+}
+
+/* ---------- 閃粉 ---------- */
+.sparkles {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.sparkle {
+  position: absolute;
+  fill: #ffffff;
+  stroke: #1a1033;
+  stroke-width: 1.2;
+  /* 只閃一來一回就停（WCAG 2.2.2：自動播放的動態 5 秒內結束） */
+  animation: twinkle 1.6s var(--ease-inout) var(--d, 0ms) 2 alternate;
+}
+
+.booth[data-field="lemon"] .sparkle {
+  fill: var(--pink);
+}
+
+@keyframes twinkle {
+  to {
+    opacity: 0.35;
+    scale: 0.6;
+    rotate: 45deg;
+  }
+}
+
+/* ---------- 上方 hud ---------- */
+.hud {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) 52px;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 12px 4px;
+}
+
+.hudBtn {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--card);
+  color: var(--ink);
+  cursor: pointer;
+  box-shadow: 0 4px 0 var(--card-lip);
+  transition:
+    translate var(--dur-1) var(--ease-out),
+    box-shadow var(--dur-1) var(--ease-out),
+    opacity var(--dur-2) var(--ease-out),
+    scale var(--dur-2) var(--ease-out),
+    visibility var(--dur-2);
+  touch-action: manipulation;
+}
+
+.hudBtn:active:not(:disabled) {
+  translate: 0 4px;
+  box-shadow: 0 0 0 var(--card-lip);
+  transition-duration: 40ms;
+}
+
+/* 沒有上一頁時淡出，不是瞬間消失 */
+.hudHidden {
+  opacity: 0;
+  visibility: hidden;
+  scale: 0.7;
+}
+
+.hudMid {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-width: 0;
+  text-align: center;
+}
+
+.hudLabel {
+  margin: 0;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--on-field);
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hudSwap {
+  display: inline-block;
+  animation: fadeUp var(--dur-2) var(--ease-out) backwards;
+}
+
+.shots {
+  display: flex;
+  gap: 5px;
+}
+
+.shot {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 20px;
+  border: 2.5px solid var(--on-field);
+  border-radius: 5px;
+  opacity: 0.5;
+  transition:
+    background-color var(--dur-2),
+    opacity var(--dur-2);
+}
+
+.shot svg {
+  width: 11px;
+  height: 11px;
+  fill: var(--pink-deep);
+}
+
+.shotDone {
+  border-color: #ffffff;
+  background: #ffffff;
+  opacity: 1;
+}
+
+.shotNow {
+  border-color: #1a1033;
+  background: var(--lemon);
+  opacity: 1;
+  animation: shotPop var(--dur-3) var(--ease-spring) backwards;
+}
+
+@keyframes shotPop {
+  from {
+    scale: 0.4;
+  }
+}
+
+/* ---------- 中間 stage ---------- */
+/* stage、foot 不能有 position：逃跑的「不要」要以整台機台為定位原點 */
+.stage {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  /* 內容靠上、上方留一段隨螢幕高度變的空間：新貼紙加在下面，標題不會跳 */
+  padding: clamp(8px, 6dvh, 56px) 18px 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  outline: none;
+}
+
+.stage::-webkit-scrollbar {
+  display: none;
+}
+
+/* 換頁：往後從右邊滑進來，往回從左邊 */
+.stage[data-dir="1"] {
+  animation: stageIn var(--dur-3) var(--ease-out) backwards;
+}
+
+.stage[data-dir="-1"] {
+  --from: -40px;
+  animation: stageIn var(--dur-3) var(--ease-out) backwards;
+}
+
+@keyframes stageIn {
+  from {
+    opacity: 0;
+    translate: var(--from, 40px) 0;
+  }
+}
+
+/* 往回與從確認頁進來時不再一個個排隊出場 */
+.stage[data-quick="true"] > * {
+  animation-delay: 0ms !important;
+}
+
+.title {
+  margin: 6px 0 0;
+  color: var(--title-fill);
+  font-size: clamp(30px, 8.4vw, 42px);
+  font-weight: 900;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+  /* 拍貼機的貼紙字：粗白邊包住字 */
+  -webkit-text-stroke: 0.22em var(--title-stroke);
+  paint-order: stroke fill;
+  animation: titleIn var(--dur-3) var(--ease-spring) backwards;
+}
+
+.title:focus {
+  outline: none;
+}
+
+.mini .title {
+  font-size: 28px;
+}
+
+@keyframes titleIn {
+  from {
+    opacity: 0;
+    scale: 0.92;
+    translate: 0 10px;
+  }
+}
+
+.hint {
+  align-self: flex-start;
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 16px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.5;
+  rotate: -1.2deg;
+  box-shadow: 0 8px 16px -10px rgba(26, 16, 51, 0.45);
+  animation: fadeUp var(--dur-3) var(--ease-out) 80ms backwards;
+}
+
+.note {
+  align-self: center;
+  margin: 0;
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--card) 88%, transparent);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 700;
+  text-align: center;
+}
+
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+
+.card {
+  padding: 16px;
+  border-radius: var(--radius-card);
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: var(--lift);
+  animation: fadeUp var(--dur-3) var(--ease-out) 120ms backwards;
+}
+
+/* ---------- 大選項 ---------- */
+.options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  /* 題目留在上面，選項推到下方拇指按得到的地方 */
+  margin: auto 0 0;
+  padding: 0;
+}
+
+.list {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.option {
+  --lip: var(--card-lip);
+  position: relative;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 6px;
+  min-height: 124px;
+  padding: 14px 12px;
+  border: 3px solid var(--tile-border);
+  border-radius: var(--radius-tile);
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.3;
+  text-align: center;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  box-shadow:
+    0 6px 0 var(--lip),
+    0 14px 22px -14px rgba(26, 16, 51, 0.45);
+  transition:
+    translate var(--dur-1) var(--ease-out),
+    box-shadow var(--dur-1) var(--ease-out),
+    background-color var(--dur-2),
+    border-color var(--dur-2),
+    opacity var(--dur-2);
+  touch-action: manipulation;
+  animation: optIn var(--dur-3) var(--ease-spring) calc(var(--i, 0) * 45ms + 120ms) backwards;
+}
+
+/* 一行一個的長選項（時段、語氣句子）：字靠左 */
+.list .option {
+  min-height: 84px;
+  place-items: center start;
+  padding: 12px 20px;
+  text-align: left;
+}
+
+.option:active:not(:disabled) {
+  translate: 0 6px;
+  box-shadow: 0 0 0 var(--lip);
+  transition-duration: 40ms;
+}
+
+.option:disabled {
+  cursor: default;
+}
+
+/* 剛選的那張：檸檬黃、粗框，蓋一個 OK 章 */
+.option[aria-pressed="true"] {
+  --lip: var(--lemon-lip);
+  border-color: #1a1033;
+  background: var(--lemon);
+  color: #1a1033;
+}
+
+.option[aria-pressed="true"]::after {
+  content: "OK!";
+  content: "OK!" / "";
+  position: absolute;
+  top: -12px;
+  right: -8px;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 3px solid #ffffff;
+  border-radius: 50%;
+  background: var(--pink-deep);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 900;
+  rotate: -14deg;
+  box-shadow: 0 6px 12px -4px rgba(122, 0, 70, 0.5);
+  animation: stampIn var(--dur-2) var(--ease-spring) backwards;
+}
+
+@keyframes optIn {
+  from {
+    opacity: 0;
+    scale: 0.86;
+  }
+}
+
+@keyframes stampIn {
+  from {
+    opacity: 0;
+    scale: 2.2;
+    rotate: -40deg;
+  }
+}
+
+.optionEmoji {
+  font-size: 48px;
+  line-height: 1;
+}
+
+.optionSub {
+  color: var(--ink-soft);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.option[aria-pressed="true"] .optionSub {
+  color: #1a1033;
+}
+
+/* 語氣標籤：句子前面的小貼紙 */
+.tag {
+  display: inline-block;
+  margin-bottom: 4px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--pink-soft);
+  color: var(--pink-deep);
+  font-size: 14px;
+  font-weight: 900;
+}
+
+/* ---------- 下方 foot ---------- */
+.foot {
+  display: grid;
+  /* minmax(0, 1fr)：輸入框的預設寬度不會把整列撐出機台 */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 10px 16px calc(14px + env(safe-area-inset-bottom));
+}
+
+.foot:empty {
+  padding: 0 0 env(safe-area-inset-bottom);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  animation: fadeUp var(--dur-3) var(--ease-out) 160ms backwards;
+}
+
+.pill,
+.go,
+.send {
+  --lip: var(--card-lip);
+  display: inline-grid;
+  place-items: center;
+  min-height: 56px;
+  padding: 0 22px;
+  border: 3px solid #ffffff;
+  border-radius: 999px;
+  background: var(--card) linear-gradient(to bottom, rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0) 40%);
+  color: var(--ink);
+  font: inherit;
+  font-size: 19px;
+  font-weight: 800;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow:
+    0 5px 0 var(--lip),
+    0 12px 18px -10px rgba(26, 16, 51, 0.4);
+  transition:
+    translate var(--dur-1) var(--ease-out),
+    box-shadow var(--dur-1) var(--ease-out),
+    background-color var(--dur-2),
+    opacity var(--dur-2);
+  touch-action: manipulation;
+}
+
+.go,
+.send {
+  --lip: var(--pink-lip);
+  background-color: var(--pink-deep);
+  color: #ffffff;
+}
+
+.pill:active:not(:disabled),
+.go:active:not(:disabled),
+.send:active:not(:disabled) {
+  translate: 0 5px;
+  box-shadow: 0 0 0 var(--lip);
+  transition-duration: 40ms;
+}
+
+.pill:disabled,
+.go:disabled,
+.send:disabled,
+.big:disabled {
+  --lip: transparent;
+  border-color: var(--card-lip);
+  background: var(--card-lip);
+  color: var(--ink-soft);
+  cursor: not-allowed;
+}
+
+/* 選中的那顆：檸檬黃（字色不變，對比夠） */
+.pill[aria-pressed="true"] {
+  --lip: var(--lemon-lip);
+  border-color: #1a1033;
+  background-color: var(--lemon);
+  color: #1a1033;
+}
+
+.pill[aria-pressed="true"]:disabled {
+  opacity: 1;
+}
+
+.wide {
+  width: 100%;
+}
+
+/* 最主要的那一顆：產生連結、就這樣約定了 */
+.big {
+  --lip: var(--pink-lip);
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 70px;
+  padding: 0 24px;
+  border: 4px solid #ffffff;
+  border-radius: 999px;
+  background: var(--pink-deep) linear-gradient(to bottom, rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0) 55%);
+  color: #ffffff;
+  font: inherit;
+  font-size: 24px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow:
+    0 7px 0 var(--lip),
+    0 16px 24px -12px rgba(122, 0, 70, 0.6);
+  transition:
+    translate var(--dur-1) var(--ease-out),
+    box-shadow var(--dur-1) var(--ease-out),
+    opacity var(--dur-2);
+  touch-action: manipulation;
+}
+
+.big:active:not(:disabled) {
+  translate: 0 7px;
+  box-shadow: 0 0 0 var(--lip);
+  transition-duration: 40ms;
+}
+
+/* .big 的 disabled 跟 .pill 一起寫在上面 */
+
+.agree {
+  margin: 0;
+  color: var(--on-field);
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* ---------- 輸入列 ---------- */
+.inputBar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  animation: fadeUp var(--dur-3) var(--ease-out) 200ms backwards;
+}
+
+.textInput {
+  flex: 1;
+  min-width: 0;
+  min-height: 60px;
+  padding: 0 20px;
+  border: 3px solid #ffffff;
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 19px;
+  font-weight: 700;
+  caret-color: var(--pink-deep);
+  box-shadow: inset 0 3px 0 rgba(26, 16, 51, 0.08);
+  transition:
+    border-color var(--dur-1),
+    opacity var(--dur-2);
+}
+
+.textInput::placeholder {
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+
+.textInput:focus {
+  border-color: var(--blue);
+  outline: none;
+}
+
+.textInput:disabled {
+  opacity: 0.6;
+}
+
+.timeInput {
+  flex: 0 0 8.4em;
+  padding-inline: 14px;
+}
+
+.send {
+  flex: none;
+  min-height: 60px;
+}
+
+/* 自己挑時間：日期和時間同一列，「送出」換到下一列整條 */
+.dateBar {
+  flex-wrap: wrap;
+}
+
+.dateBar .textInput:first-child {
+  flex: 1 1 7em;
+  min-width: 0;
+}
+
+/* 時間欄不縮：「下午 06:30」加時鐘圖示約 9em，縮了 Chrome 會裁掉最後一位數 */
+.dateBar .timeInput {
+  flex: 1 0 9em;
+}
+
+.dateBar .send {
+  flex: 1 1 100%;
+}
+
+/* 320px 這種窄螢幕：日期和時間平分剩下的寬度，「送出」才不會被擠出畫面 */
+@media (max-width: 359px) {
+  .timeInput {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .inputBar input[type="date"],
+  .timeInput {
+    padding-inline: 8px;
+  }
+
+  .send {
+    padding: 0 16px;
+  }
+
+  /* 自己挑時間：日期整列，時間和「送出」並排在下一列 */
+  .dateBar .textInput:first-child {
+    flex-basis: 100%;
+  }
+
+  .dateBar .send {
+    flex: 0 0 auto;
+  }
+
+  /* 確認頁：標籤欄窄一點，值才不會一字一行 */
+  .summary button {
+    grid-template-columns: 4.2em minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+
+  .sumLabel {
+    font-size: 14px;
+  }
+}
+
+/* ---------- 膠囊（可刪的選項） ---------- */
+.chips {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 52px;
+  padding: 0 6px 0 18px;
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 800;
+  box-shadow: 0 8px 16px -10px rgba(26, 16, 51, 0.45);
+  animation: optIn var(--dur-3) var(--ease-spring) calc(var(--i, 0) * 30ms + 100ms) backwards;
+}
+
+.chip:only-child,
+.chipSolo {
+  padding-right: 18px;
+}
+
+.chipNew {
+  animation: chipIn var(--dur-3) var(--ease-spring) backwards;
+}
+
+@keyframes chipIn {
+  from {
+    opacity: 0;
+    scale: 0.4;
+    rotate: -8deg;
+  }
+}
+
+.chipRemove {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin: -4px -8px -4px 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--pink-soft);
+  color: var(--pink-deep);
+  cursor: pointer;
+  transition: scale var(--dur-1) var(--ease-out);
+}
+
+.chipRemove:active {
+  scale: 0.85;
+  transition-duration: 40ms;
+}
+
+/* ---------- 照片（拍貼相框） ---------- */
+.photos {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin: 0;
+  padding: 6px 0;
+  list-style: none;
+}
+
+.photo {
+  position: relative;
+  width: min(30%, 130px);
+  aspect-ratio: 3 / 4;
+  padding: 6px 6px 18px;
+  border-radius: 12px;
+  background: #ffffff;
+  rotate: var(--r, -3deg);
+  box-shadow: var(--lift);
+  animation: photoIn var(--dur-4) var(--ease-spring) calc(var(--i, 0) * 90ms) backwards;
+}
+
+.photo img {
+  width: 100%;
+  height: 100%;
+  border-radius: 7px;
+  object-fit: cover;
+}
+
+@keyframes photoIn {
+  from {
+    opacity: 0;
+    scale: 0.6;
+    rotate: 0deg;
+    translate: 0 30px;
+  }
+}
+
+.photoRemove {
+  position: absolute;
+  top: -16px;
+  right: -16px;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 3px solid #ffffff;
+  border-radius: 50%;
+  background: var(--pink-deep);
+  color: #ffffff;
+  cursor: pointer;
+  transition: scale var(--dur-1) var(--ease-out);
+}
+
+.photoRemove:active {
+  scale: 0.85;
+  transition-duration: 40ms;
+}
+
+/* ---------- 確認頁清單 ---------- */
+.summary {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.summary li + li {
+  border-top: 2px dashed var(--line-soft);
+}
+
+.summary button {
+  display: grid;
+  grid-template-columns: 5.2em minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 4px;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-1);
+}
+
+.summary button:active:not(:disabled) {
+  background: var(--pink-soft);
+  transition-duration: 40ms;
+}
+
+.summary svg {
+  color: var(--pink-deep);
+  rotate: 180deg;
+}
+
+.sumLabel {
+  color: var(--ink-soft);
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.sumValue {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.sumSub {
+  display: block;
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+
+/* ---------- 問句：好／不要 ---------- */
+/* 這一列不能有 position 或 transform：逃跑的「不要」要以整台機台為定位原點 */
+.answerRow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  /* 「好」最大 1.6 倍：80px × 1.6 加上厚度，上下各留一點 */
+  min-height: 152px;
+}
+
+.swapped {
+  flex-direction: row-reverse;
+}
+
+.yes,
+.no {
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    scale var(--dur-3) var(--ease-spring),
+    translate var(--dur-1) var(--ease-out),
+    box-shadow var(--dur-1) var(--ease-out),
+    opacity var(--dur-2);
+}
+
+.yes {
+  --lip: var(--pink-lip);
+  position: relative;
+  z-index: 1;
+  min-width: 9rem;
+  min-height: 80px;
+  padding: 0 1.3em;
+  border: 4px solid #ffffff;
+  background: var(--pink-deep) linear-gradient(to bottom, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0) 55%);
+  color: #ffffff;
+  font-size: 32px;
+  font-weight: 900;
+  scale: var(--yes-scale, 1);
+  box-shadow:
+    0 7px 0 var(--lip),
+    0 16px 26px -12px rgba(122, 0, 70, 0.65);
+}
+
+.no {
+  --lip: var(--card-lip);
+  position: relative;
+  min-height: 64px;
+  padding: 0 1.2em;
+  border: 3px solid #ffffff;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 22px;
+  font-weight: 800;
+  scale: var(--no-scale, 1);
+  box-shadow: 0 5px 0 var(--lip);
+}
+
+/* 縮小後外觀變小，可按的範圍仍不小於 48px（按鈕縮放時這層一起縮，所以用倒數撐回去） */
+.no::before {
+  content: "";
+  position: absolute;
+  inset: calc(min(0px, (64px - 48px / var(--no-scale, 1)) / 2));
+}
+
+.yes:active:not(:disabled),
+.no:active:not(:disabled) {
+  translate: 0 6px;
+  box-shadow: 0 0 0 var(--lip);
+  transition-duration: 40ms;
+}
+
+/* 說好之後保持亮的，不像按壞了 */
+.yes:disabled {
+  cursor: default;
+}
+
+/* 台詞用完：跳到機台裡的隨機位置；移動交給 FLIP */
+.noRunning {
+  position: absolute;
+  z-index: 5;
+  margin: 0;
+}
+
+@media (prefers-color-scheme: dark) {
+  .noRunning {
+    box-shadow:
+      0 5px 0 var(--lip),
+      0 10px 24px rgba(0, 0, 0, 0.6);
+  }
+}
+
+/* 對方按「不要」後跳出來的台詞貼紙；換一句就重新彈一次 */
+.say {
+  position: relative;
+  align-self: center;
+  max-width: 88%;
+  margin: 4px 0 10px;
+  padding: 12px 22px;
+  border-radius: 22px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 22px;
+  font-weight: 900;
+  line-height: 1.35;
+  text-align: center;
+  /* 最後一行不會只剩一個字（「…細節／吧」） */
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+  rotate: var(--r, -2deg);
+  box-shadow: var(--lift);
+  animation: stickerPop var(--dur-3) var(--ease-spring) backwards;
+}
+
+/* 貼紙下方的小尾巴，指向按鈕 */
+.say::after {
+  content: "";
+  position: absolute;
+  bottom: -10px;
+  left: 50%;
+  width: 22px;
+  height: 22px;
+  margin-left: -11px;
+  border-radius: 4px;
+  background: inherit;
+  rotate: 45deg;
+}
+
+.yay {
+  background: var(--lemon);
+  color: #1a1033;
+}
+
+@keyframes stickerPop {
+  from {
+    opacity: 0;
+    scale: 0.5;
+    rotate: 8deg;
+  }
+}
+
+/* ---------- 錯誤 ---------- */
+.error {
+  align-self: stretch;
+  margin: 0;
+  padding: 12px 16px;
+  border: 3px solid #ffffff;
+  border-radius: 18px;
+  background: var(--danger);
+  color: #ffffff;
+  font-size: 17px;
+  font-weight: 800;
+  animation:
+    fadeUp var(--dur-2) var(--ease-out) backwards,
+    shake 360ms var(--ease-out) 120ms;
+}
+
+@media (prefers-color-scheme: dark) {
+  .error {
+    color: #1a1033;
+  }
+}
+
+@keyframes shake {
+  20% {
+    translate: -6px 0;
+  }
+  40% {
+    translate: 5px 0;
+  }
+  60% {
+    translate: -3px 0;
+  }
+  80% {
+    translate: 2px 0;
+  }
+}
+
+/* ---------- 3‧2‧1 喀嚓 ---------- */
+.shutter {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.count {
+  grid-area: 1 / 1;
+  color: #ffffff;
+  font-size: 150px;
+  font-weight: 900;
+  line-height: 1;
+  -webkit-text-stroke: 12px #1a1033;
+  paint-order: stroke fill;
+  opacity: 0;
+  animation: countPop 240ms var(--ease-out) calc(var(--i) * 240ms) both;
+}
+
+@keyframes countPop {
+  0% {
+    opacity: 0;
+    scale: 0.3;
+  }
+  35% {
+    opacity: 1;
+    scale: 1.12;
+  }
+  80% {
+    opacity: 1;
+    scale: 1;
+  }
+  100% {
+    opacity: 0;
+    scale: 1.4;
+  }
+}
+
+.flash {
+  position: absolute;
+  inset: 0;
+  background: #ffffff;
+  opacity: 0;
+  animation: flash 420ms var(--ease-out) 720ms both;
+}
+
+@keyframes flash {
+  0% {
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.snap {
+  grid-area: 1 / 1;
+  color: var(--pink-deep);
+  font-size: 64px;
+  font-weight: 900;
+  -webkit-text-stroke: 10px #ffffff;
+  paint-order: stroke fill;
+  opacity: 0;
+  rotate: -8deg;
+  animation: snapIn 440ms var(--ease-spring) 720ms both;
+}
+
+@keyframes snapIn {
+  0% {
+    opacity: 0;
+    scale: 0.4;
+  }
+  40% {
+    opacity: 1;
+    scale: 1.1;
+  }
+  80% {
+    opacity: 1;
+    scale: 1;
+  }
+  100% {
+    opacity: 0;
+    scale: 1;
+  }
+}
+
+/* ---------- 完成：貼紙條從出紙口印出來 ---------- */
+.printer {
+  display: grid;
+  justify-items: center;
+}
+
+.slot {
+  position: relative;
+  z-index: 2;
+  width: 90%;
+  height: 22px;
+  border: 4px solid #ffffff;
+  border-radius: 999px;
+  background: #1a1033;
+}
+
+.stripWrap {
+  position: relative;
+  z-index: 1;
+  width: 80%;
+  margin-top: -12px;
+  padding-top: 12px;
+  overflow: hidden;
+}
+
+.strip {
+  width: 100%;
+  border-radius: 0 0 14px 14px;
+  box-shadow: 0 16px 26px -14px rgba(26, 16, 51, 0.6);
+  animation: print 1400ms cubic-bezier(0.3, 0.7, 0.35, 1) 200ms backwards;
+}
+
+@keyframes print {
+  from {
+    translate: 0 -100%;
+  }
+}
+
+.stripSkeleton {
+  width: 100%;
+  aspect-ratio: 1080 / 1620;
+  border-radius: 0 0 14px 14px;
+  background: var(--card);
+  animation: breathe 1.1s var(--ease-inout) infinite alternate;
+}
+
+@keyframes breathe {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* 完成頁底部：兩欄等寬，字太長就在按鈕裡換行 */
+.doneFoot {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  animation: fadeUp var(--dur-3) var(--ease-out) 160ms backwards;
+}
+
+.doneFoot > * {
+  padding-inline: 12px;
+  line-height: 1.2;
+  text-align: center;
+  white-space: normal;
+}
+
+.countdownLabel {
+  margin: 0;
+  color: var(--on-field);
+  font-size: 17px;
+  font-weight: 900;
+  text-align: center;
+}
+
+.countdown {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.unit {
+  display: grid;
+  justify-items: center;
+  padding: 10px 4px 8px;
+  border-radius: 18px;
+  background: var(--card);
+  box-shadow: 0 8px 16px -10px rgba(26, 16, 51, 0.45);
+}
+
+.num {
+  color: var(--pink-deep);
+  font-size: 34px;
+  font-weight: 900;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  animation: numDrop var(--dur-2) var(--ease-spring) backwards;
+}
+
+@keyframes numDrop {
+  from {
+    opacity: 0;
+    translate: 0 -0.4em;
+  }
+}
+
+.unitLabel {
+  color: var(--ink-soft);
+  font-size: 14px;
+  font-weight: 800;
+}
+
+/* ---------- 做好了（建立） ---------- */
+.linkText {
+  margin: 10px 0 0;
+  color: var(--ink-soft);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.buttonRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.warn {
+  margin: 10px 0 0;
+  color: var(--ink-soft);
+  font-size: 15px;
+}
+
+.cardTitle {
+  margin: 0 0 10px;
+  font-size: 19px;
+  font-weight: 900;
+}
+
+/* ---------- 收信頁外框 ---------- */
+.invitePage {
+  min-height: 100dvh;
+}
+
+.report {
+  display: flex;
+  justify-content: center;
+  padding: 4px 0 20px;
+}
+
+@media (hover: hover) {
+  .hudBtn:hover:not(:disabled),
+  .pill:hover:not(:disabled),
+  .go:hover:not(:disabled),
+  .send:hover:not(:disabled),
+  .option:hover:not(:disabled),
+  .big:hover:not(:disabled),
+  .yes:hover:not(:disabled),
+  .no:hover:not(:disabled) {
+    translate: 0 -2px;
+  }
+
+  .chipRemove:hover,
+  .photoRemove:hover {
+    scale: 1.08;
+  }
+
+  .summary button:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--pink-soft) 60%, transparent);
+  }
+}
+
+/* 「加照片」是包著檔案輸入框的 label：裡面的輸入框拿到鍵盤焦點時，外框亮起來 */
+.pill:has(input:focus-visible) {
+  outline: 4px solid var(--ink);
+  outline-offset: 3px;
+}

@@ -1,15 +1,14 @@
 import type { Metadata, Viewport } from "next";
-import { Huninn } from "next/font/google";
+import { Chiron_GoRound_TC } from "next/font/google";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getTranslations } from "next-intl/server";
 import { routing } from "@/i18n/routing";
 import "../globals.css";
 
-// jf 粉圓體：圓潤可愛、繁中字形完整；簡中缺字會退回系統字型
-const huninn = Huninn({
-  weight: "400",
+// 拍貼機的粗圓字：可變字重（大字用 800–900），繁中字形完整；簡中缺字會退回系統字型
+const round = Chiron_GoRound_TC({
   subsets: ["latin"],
-  variable: "--font-huninn",
+  variable: "--font-round",
   display: "swap",
   preload: false,
 });
@@ -30,15 +29,15 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#fff7ea" },
-    { media: "(prefers-color-scheme: dark)", color: "#1e1b2c" },
+    { media: "(prefers-color-scheme: light)", color: "#ff3ea5" },
+    { media: "(prefers-color-scheme: dark)", color: "#150b26" },
   ],
 };
 
 export default async function LocaleLayout({ children }: LayoutProps<"/[locale]">) {
   const locale = await getLocale();
   return (
-    <html lang={locale} className={huninn.variable}>
+    <html lang={locale} className={round.variable}>
       <body>
         <NextIntlClientProvider>{children}</NextIntlClientProvider>
       </body>

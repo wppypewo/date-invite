@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { useParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
+import { HeartIcon } from "@/components/booth/Booth";
 import { CopyField } from "@/components/CopyField";
 import { CreateForm } from "@/components/home/CreateForm";
 import { updateSaved, writeSeen } from "@/components/home/savedInvites";
@@ -116,7 +117,7 @@ export function AdminView() {
       <header className={ui.topbar}>
         <Link href="/" className={ui.brand}>
           <span className={ui.brandMark} aria-hidden="true">
-            ♥
+            <HeartIcon size={20} />
           </span>
           {tc("home")}
         </Link>
@@ -128,11 +129,11 @@ export function AdminView() {
         </div>
       )}
 
-      {state.kind === "error" && <p className={`wobble-card ${s.notice}`}>{state.message}</p>}
+      {state.kind === "error" && <p className={`sticker-card ${s.notice}`}>{state.message}</p>}
 
       {state.kind === "deleted" && (
         <>
-          <p className={`wobble-card ${s.notice}`}>{t("deleted")}</p>
+          <p className={`sticker-card ${s.notice}`}>{t("deleted")}</p>
           <Link href="/#write" className="btn btn-primary">
             {t("writeAnother")}
           </Link>

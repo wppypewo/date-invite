@@ -1,18 +1,20 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import confetti from "canvas-confetti";
 import { getAudio } from "@/lib/audio";
 import { buildIcs, formatDateParts, formatDateTime, googleCalendarUrl, zonedParts, zonedToIso } from "@/lib/datetime";
 import { useForeignZone } from "@/lib/useForeignZone";
 import { LIMITS, type Answer, type PublicInvite } from "@/lib/types";
-import { Me, Other, Stamp } from "@/components/chat/Bubbles";
-import { avoidBox, pickSpot } from "@/components/chat/dodge";
+import { BackIcon, Shots, SoundIcon, Sparkles } from "@/components/booth/Booth";
+import { avoidRect, innerBox, pickSpot, useKeepInside, yesRectAfterDodge } from "@/components/booth/dodge";
+import b from "@/components/booth/booth.module.css";
+import { Words } from "@/components/booth/Words";
 import { readSaved } from "@/components/home/savedInvites";
 import { Swap } from "@/components/Swap";
-import { dur, ghostOut, reduceMotion, settleAncestors, useFlip } from "@/lib/motion";
-import c from "@/components/chat/chat.module.css";
+import { burst } from "@/lib/fx";
+import { ghostOut, reduceMotion, settleAncestors, useFlip } from "@/lib/motion";
 import { Countdown } from "./Countdown";
 import { Envelope } from "./Envelope";
 import { ReportButton } from "./ReportButton";
@@ -25,9 +27,22 @@ type Defaults = {
   foods: string[];
   activities: string[];
 };
-/** 一頁一個步驟，每頁都是一個聊天畫面 */
+/** 一頁一個步驟，每頁都是一個拍貼機畫面 */
 const ORDER = ["letter", "ask", "date", "food", "activity", "message", "review", "done"] as const;
 type Step = (typeof ORDER)[number];
+/** 頂端底片格算的題目（拆信和完成不算） */
+const SHOTS: Step[] = ["ask", "date", "food", "activity", "message", "review"];
+/** 每一頁的場地色，換頁時整台機台換顏色 */
+const FIELD: Record<Step, "pink" | "blue" | "lemon"> = {
+  letter: "pink",
+  ask: "pink",
+  date: "blue",
+  food: "lemon",
+  activity: "pink",
+  message: "blue",
+  review: "lemon",
+  done: "pink",
+};
 /** 這幾頁可以按左上角返回 */
 const BACK_TO: Partial<Record<Step, Step>> = {
   food: "date",
@@ -35,8 +50,10 @@ const BACK_TO: Partial<Record<Step, Step>> = {
   message: "activity",
   review: "message",
 };
-/** 選完後停一下，讓綠色泡泡先出現再換頁 */
+/** 選完後停一下，讓 OK 章先蓋上再換頁 */
 const ADVANCE_MS = 450;
+/** 說好之後：3‧2‧1（每格 240ms）＋喀嚓閃光，閃完再換頁 */
+const SHUTTER_MS = 1200;
 
 /** 把「🍜 拉麵」拆成表情符號和文字 */
 function splitEmoji(option: string) {
@@ -63,10 +80,6 @@ function lastDayIn(timeZone: string) {
 /** 選的日期時間是否已經過去 */
 function isPast(day: string, time: string, timeZone: string) {
   return Date.parse(zonedToIso(day, time, timeZone)) <= Date.now();
-}
-
-function firstChar(name: string, fallback: string) {
-  return [...name.trim()][0] ?? fallback;
 }
 
 /** 這台裝置回覆過的答案，回訪時直接顯示結果 */
@@ -116,8 +129,8 @@ function pendingEditKey(id: string) {
   return key;
 }
 
-/** 換頁或對方回話時，標題列顯示「正在輸入…」的時間 */
-const TYPING_MS = 800;
+/** 灑花的顏色跟場地一樣：粉、藍、黃、白 */
+const CONFETTI = ["#ff3ea5", "#2e6bff", "#f4ff3a", "#ffffff"];
 
 export function InviteFlow({ invite, defaults, preview = false }: { invite: PublicInvite; defaults: Defaults; preview?: boolean }) {
   const t = useTranslations("invite");
@@ -131,18 +144,16 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
   const noLines = content.noLines.length ? content.noLines : defaults.noLines;
   const foods = content.foods.length ? content.foods : defaults.foods;
   const activities = content.activities.length ? content.activities : defaults.activities;
-  const them = firstChar(content.fromName, "♥");
-  const me = firstChar(content.toName, tf("me"));
 
   const [step, setStep] = useState<Step>("letter");
   /** 換頁方向：1 從右滑入、-1 從左滑入、0 不動 */
   const [dir, setDir] = useState(0);
-  /** 拆信遮罩：拆完先淡出（closing）再拿掉 */
-  const [envelope, setEnvelope] = useState<"closed" | "open" | "closing">("closed");
   const [muted, setMuted] = useState(false);
   const [noCount, setNoCount] = useState(0);
   const [noPos, setNoPos] = useState<{ x: number; y: number } | null>(null);
   const [saidYes, setSaidYes] = useState(false);
+  /** 說好之後的 3‧2‧1 喀嚓 */
+  const [shutter, setShutter] = useState(false);
   const [date, setDate] = useState("");
   const [freeDay, setFreeDay] = useState("");
   const [freeTime, setFreeTime] = useState("18:30");
@@ -155,8 +166,10 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<Stored | null>(null);
+  /** 完成頁畫好的貼紙條；記下是哪一份回覆畫的，改回覆後舊圖不會先跑出來 */
+  const [card, setCard] = useState<{ answer: Answer | null; url: string }>({ answer: null, url: "" });
+  const cardUrl = saved && card.answer === saved ? card.url : "";
   const [revisit, setRevisit] = useState(false);
-  const [typing, setTyping] = useState(true);
   const [swapped, setSwapped] = useState(false);
   /** 從確認頁點進來改某一項：返回與選完都回確認頁 */
   const [fromReview, setFromReview] = useState(false);
@@ -165,16 +178,17 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
   /** 送出過的自選時間；選了候選時段就清空。答案只看它跟候選時段，切換畫面不會改到答案 */
   const [ownIso, setOwnIso] = useState("");
 
-  const chatRef = useRef<HTMLElement>(null);
-  const bodyRef = useRef<HTMLDivElement>(null);
+  const boothRef = useRef<HTMLElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
   const yesRef = useRef<HTMLButtonElement>(null);
   const noRef = useRef<HTMLButtonElement>(null);
   const timer = useRef<number | undefined>(undefined);
-  const typingTimer = useRef<number | undefined>(undefined);
   const userNav = useRef(false);
+  /** 從確認頁點進去改的那一列，回來時把焦點放回去 */
+  const editedRow = useRef<Step | null>(null);
   const openSent = useRef(false);
   const pendingKey = useRef<string | undefined>(undefined);
-  /** 動畫相關的延遲回呼（灑花、遮罩收起）：離開頁面時一起清掉 */
+  /** 動畫相關的延遲回呼（灑花、喀嚓）：離開頁面時一起清掉 */
   const laterTimers = useRef<number[]>([]);
   const later = (fn: () => void, ms: number) => {
     laterTimers.current.push(window.setTimeout(fn, ms));
@@ -185,17 +199,11 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
     () => () => {
       getAudio().stopMusic();
       window.clearTimeout(timer.current);
-      window.clearTimeout(typingTimer.current);
       laterTimers.current.forEach((id) => window.clearTimeout(id));
       confetti.reset();
     },
     [],
   );
-
-  // 第一頁的「正在輸入…」
-  useEffect(() => {
-    typingTimer.current = window.setTimeout(() => setTyping(false), TYPING_MS);
-  }, []);
 
   // 回訪：這台裝置回覆過，直接顯示約定結果
   useEffect(() => {
@@ -206,16 +214,8 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setSaved(previous);
     setRevisit(true);
-    window.clearTimeout(typingTimer.current);
-    setTyping(false);
     setStep("done");
   }, [invite.id, preview]);
-
-  function flashTyping(ms = TYPING_MS) {
-    window.clearTimeout(typingTimer.current);
-    setTyping(true);
-    typingTimer.current = window.setTimeout(() => setTyping(false), ms);
-  }
 
   /** 拆信時通知後台；發起人在自己的裝置上預覽不算 */
   function markOpened() {
@@ -235,20 +235,23 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
       });
   }
 
-  // 換頁：回到頂端，焦點放在對話區
+  // 換頁：回到頂端，焦點放在畫面中間
   useEffect(() => {
     if (!userNav.current) return;
-    const body = bodyRef.current;
-    body?.scrollTo({ top: 0 });
-    body?.focus({ preventScroll: true });
-    // 在日期頁切換「候選／自己挑」時，剛按的按鈕會消失，焦點一樣放回對話區
+    const stage = stageRef.current;
+    stage?.scrollTo({ top: 0 });
+    // 焦點放在這一頁的題目上，讀屏會唸出題目；從修改回到確認頁時，放回剛剛點的那一列
+    const row = step === "review" && editedRow.current ? stage?.querySelector<HTMLElement>(`[data-row="${editedRow.current}"]`) : null;
+    editedRow.current = null;
+    (row ?? stage?.querySelector<HTMLElement>(`#invite-q-${step}`) ?? stage)?.focus({ preventScroll: true });
+    // 在日期頁切換「候選／自己挑」時，剛按的按鈕會消失，焦點一樣放回畫面
   }, [step, ownTime]);
 
-  // 對話變長時捲到最底下
+  // 跳出台詞貼紙或錯誤時捲到看得到的地方
   useEffect(() => {
-    const body = bodyRef.current;
-    if (body && userNav.current) body.scrollTo({ top: body.scrollHeight, behavior: reduceMotion() ? "instant" : "smooth" });
-  }, [noCount, saidYes, answered, error]);
+    const stage = stageRef.current;
+    if (stage && userNav.current) stage.scrollTo({ top: stage.scrollHeight, behavior: reduceMotion() ? "instant" : "smooth" });
+  }, [noCount, saidYes, error]);
 
   // 已經過了的候選時段不給選；全部過了就改成自己挑時間
   const openDates = futureOnly(content.dates);
@@ -266,7 +269,6 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
     setAdvancing(false);
     setError(null);
     if (next === "message") setDraft(message);
-    flashTyping(next === "done" ? 1400 : TYPING_MS);
     setStep(next);
   }
 
@@ -291,6 +293,7 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
 
   function editStep(target: Step) {
     getAudio().play("pop");
+    editedRow.current = target;
     // 點確認頁的某一列是「點進去」，跟往下一頁同方向
     goTo(target, true);
     setFromReview(true);
@@ -312,29 +315,31 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
   const noGone = noMode === "shrink" && running && noScale < 0.2;
   const runAway = running && noMode === "run";
   // 「好」變大、「不要」逃跑或換位置時，兩顆按鈕從原位滑到新位置（連按也能接著滑）
-  useFlip(chatRef, `.${c.yes}, .${c.no}`, `${step}|${noCount}|${noPos?.x}|${noPos?.y}|${swapped}|${saidYes}|${noGone}`);
-  // 底部輸入區高度隨頁面改變時，上緣滑到新位置
-  useFlip(chatRef, `.${c.foot}`, `${step}|${ownTime}`);
+  useFlip(boothRef, `.${b.yes}, .${b.no}`, `${step}|${noCount}|${noPos?.x}|${noPos?.y}|${swapped}|${saidYes}|${noGone}`);
+  // 底部按鈕區高度隨頁面改變時，上緣滑到新位置
+  useFlip(boothRef, `.${b.foot}`, `${step}|${ownTime}`);
 
-  /** 台詞用完後，「不要」跳到聊天畫面裡的隨機位置，避開標題列和「好」 */
+  /** 台詞用完後，「不要」跳到機台裡的隨機位置，避開上方 hud 和「好」 */
   function dodge() {
-    const box = chatRef.current;
+    const box = boothRef.current;
     const no = noRef.current;
     const yes = yesRef.current;
     if (!box || !no || !yes) return;
-    const area = box.getBoundingClientRect();
     settleAncestors(no, box);
-    const bw = no.offsetWidth;
-    const bh = no.offsetHeight;
-    const yesRect = avoidBox(area, yes.getBoundingClientRect());
-    setNoPos(pickSpot(area, bw, bh, yesRect, noPos));
+    const area = innerBox(box);
+    const say = box.querySelector(`.${b.say}`);
+    const avoid = [yesRectAfterDodge(yes, no)];
+    if (say) avoid.push(avoidRect(area, say.getBoundingClientRect(), 8));
+    // 也不要蓋住題目和照片
+    for (const el of box.querySelectorAll(`.${b.title}, .${b.photos}`)) avoid.push(avoidRect(area, el.getBoundingClientRect(), 4));
+    setNoPos(pickSpot(area, no.offsetWidth, no.offsetHeight, avoid, noPos));
   }
+  useKeepInside(boothRef, noRef, runAway && noPos !== null, setNoPos);
 
   function pressNo() {
     getAudio().play("boing");
     userNav.current = true;
     setNoCount((n) => n + 1);
-    if (noCount < noLines.length) flashTyping(500);
     // 台詞用完的那一下就開始逃跑
     if (noMode === "run" && noCount + 1 >= noLines.length) requestAnimationFrame(dodge);
   }
@@ -371,9 +376,17 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
   function sayYes() {
     getAudio().play("chime");
     ghostOut(noRef.current);
+    burst(yesRef.current, 12);
     userNav.current = true;
     setSaidYes(true);
-    goNextSoon(1200);
+    if (reduceMotion()) {
+      goNextSoon(1200);
+      return;
+    }
+    // 3‧2‧1、閃光、喀嚓，跟改版前一樣 1.2 秒後換頁；音效只有原本那一聲
+    setShutter(true);
+    later(() => setShutter(false), SHUTTER_MS - 40);
+    goNextSoon(SHUTTER_MS);
   }
 
   // ---------- 送出 ----------
@@ -444,25 +457,21 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
     setRevisit(false);
     goTo("done");
     getAudio().play("tada");
-    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      const heart = confetti.shapeFromText({
-        text: "♥",
-        scalar: 2,
-        color: "#d93a4a",
-      });
-      const burst = (originX: number) =>
+    if (!reduceMotion()) {
+      const heart = confetti.shapeFromText({ text: "♥", scalar: 2, color: "#ff3ea5" });
+      const pop = (originX: number) =>
         confetti({
           particleCount: 60,
           spread: 70,
           startVelocity: 42,
           origin: { x: originX, y: 0.7 },
-          shapes: [heart],
-          scalar: 2,
-          colors: ["#d93a4a", "#ff8fa0", "#07c160"],
+          shapes: [heart, "circle", "square"],
+          scalar: 1.6,
+          colors: CONFETTI,
         });
-      // 第一波對齊「約好了」泡泡（延遲 300ms）出現，第二波接著從另一邊
-      later(() => burst(0.2), 300);
-      later(() => burst(0.8), 550);
+      // 第一波對齊貼紙條開始印出來，第二波接著從另一邊
+      later(() => pop(0.2), 300);
+      later(() => pop(0.8), 550);
     }
   }
 
@@ -511,7 +520,7 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
     answer("message");
   }
 
-  // ---------- 每一頁的對話內容 ----------
+  // ---------- 每一頁的畫面 ----------
   const qid = `invite-q-${step}`;
   let body: ReactNode = null;
   let foot: ReactNode = null;
@@ -520,76 +529,67 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
     case "letter":
       body = (
         <>
-          <Other avatar={them} id={qid}>
-            <h1 className={c.ask}>{tx("letterHi", { to: content.toName })}</h1>
-          </Other>
-          <Other avatar={them} bare delay={300}>
-            <button
-              type="button"
-              className={c.letter}
-              onClick={() => {
-                // 這一下就是使用者手勢：先解鎖音效，信封出現後自動拆開
-                getAudio().unlock();
-                setEnvelope("open");
-              }}
-            >
-              <span className={c.letterTop}>
-                <span className={c.letterIcon} aria-hidden="true">
-                  💌
-                </span>
-                <span>
-                  <span className={c.letterTitle}>{tx("letterCard", { to: content.toName })}</span>
-                  <span className={c.letterTap}>{tx("letterTap")}</span>
-                </span>
-              </span>
-              <span className={c.letterFoot}>{content.fromName}</span>
-            </button>
-          </Other>
+          <h1 id={qid} className={b.title} tabIndex={-1}>
+            <Words text={tx("letterHi", { to: content.toName })} lang={locale} />
+          </h1>
+          <Envelope
+            toName={content.toName}
+            onOpen={() => {
+              // 點信封這一下就是使用者手勢：先解鎖音效
+              const audio = getAudio();
+              audio.unlock();
+              markOpened();
+              audio.play("paper");
+              if (content.music) audio.startMusic();
+            }}
+            onOpened={() => goTo("ask")}
+          />
         </>
       );
       break;
 
-    case "ask":
+    case "ask": {
+      // 台詞用完後停在最後一句；說好就換成開心的那張
+      const line = noCount > 0 ? noLines[Math.min(noCount, noLines.length) - 1] : "";
       body = (
         <>
-          {content.photos.map((src) => (
-            <Other key={src} avatar={them} bare>
-              {/* 照片來自 Vercel Blob，尺寸已在上傳前壓縮 */}
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img className={c.photo} src={src} alt="" loading="eager" />
-            </Other>
-          ))}
-          <Other avatar={them} id={qid} delay={content.photos.length ? 200 : 0}>
-            <h1 className={c.ask}>{question}</h1>
-          </Other>
-          {noLines.slice(0, noCount).map((line, i) => (
-            <Fragment key={i}>
-              <Me avatar={me}>{t("no")}</Me>
-              <Other avatar={them} delay={250}>
-                {line}
-              </Other>
-            </Fragment>
-          ))}
-          {saidYes && (
-            <>
-              <Me avatar={me}>{t("yes")}</Me>
-              <Other avatar={them} delay={350}>
-                {tx("yay")}
-              </Other>
-            </>
+          {content.photos.length > 0 && (
+            <ul className={b.photos}>
+              {content.photos.map((src, i) => (
+                <li key={src} className={b.photo} style={{ "--i": i, "--r": `${[-4, 3, -2][i] ?? 0}deg` } as CSSProperties}>
+                  {/* 照片來自 Vercel Blob，尺寸已在上傳前壓縮 */}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={src} alt="" loading="eager" />
+                </li>
+              ))}
+            </ul>
+          )}
+          <h1 id={qid} className={b.title} tabIndex={-1}>
+            <Words text={question} lang={locale} />
+          </h1>
+          {saidYes ? (
+            <p key="yay" className={`${b.say} ${b.yay}`} style={{ "--r": "2deg" } as CSSProperties}>
+              <Words text={tx("yay")} lang={locale} />
+            </p>
+          ) : (
+            line && (
+              <p key={noCount} className={b.say} style={{ "--r": noCount % 2 ? "2deg" : "-2deg" } as CSSProperties}>
+                <Words text={line} lang={locale} />
+              </p>
+            )
           )}
         </>
       );
       foot = (
-        <div className={`${c.answerRow} ${swapped ? c.swapped : ""}`} style={{ "--yes-scale": yesScale, "--no-scale": noScale } as CSSProperties}>
-          <button ref={yesRef} type="button" className={c.yes} disabled={saidYes} onClick={sayYes}>
+        <div className={`${b.answerRow} ${swapped ? b.swapped : ""}`} style={{ "--yes-scale": yesScale, "--no-scale": noScale } as CSSProperties}>
+          <button ref={yesRef} type="button" className={b.yes} disabled={saidYes} onClick={sayYes}>
             {t("yes")}
           </button>
           {!saidYes && !noGone && (
             <button
               ref={noRef}
               type="button"
-              className={`${c.no} ${runAway && noPos ? c.noRunning : ""}`}
+              className={`${b.no} ${runAway && noPos ? b.noRunning : ""}`}
               style={runAway && noPos ? { left: noPos.x, top: noPos.y } : undefined}
               onClick={onNoClick}
               onPointerDown={onNoPointerDown}
@@ -601,57 +601,57 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
         </div>
       );
       break;
+    }
 
     case "date":
       body = (
         <>
-          <Other avatar={them} id={qid}>
-            <h1 className={c.ask}>{t("dateTitle")}</h1>
-          </Other>
-          {zone && <p className={c.stamp}>{tx("zoneNote", { zone })}</p>}
-          {/* key 不同：在候選時段與自己挑之間切換時，泡泡重新冒出來，看得出內容換了 */}
+          <h1 id={qid} className={b.title} tabIndex={-1}>
+            <Words text={t("dateTitle")} lang={locale} />
+          </h1>
+          {zone && <p className={b.note}>{tx("zoneNote", { zone })}</p>}
+          {/* key 不同：在候選時段與自己挑之間切換時，內容重新彈出來，看得出換了 */}
           {pickFromList ? (
-            <Other key="list" avatar={them} wide delay={200}>
-              <div className={c.options}>
-                {openDates.map((iso) => {
-                  const parts = formatDateParts(iso, locale, content.timeZone);
-                  return (
-                    <button
-                      key={iso}
-                      type="button"
-                      className={c.option}
-                      aria-pressed={date === iso}
-                      disabled={advancing}
-                      onClick={() => {
-                        setDate(iso);
-                        // 選了候選時段，就清掉之前自己挑的時間
-                        setFreeDay("");
-                        setOwnIso("");
-                        answer("date");
-                      }}
-                    >
-                      <span>
-                        {parts.date}（{parts.weekday}）
-                      </span>
-                      <span className={c.optionSub}>{parts.time}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </Other>
+            <div key="list" className={`${b.options} ${b.list}`}>
+              {openDates.map((iso, i) => {
+                const parts = formatDateParts(iso, locale, content.timeZone);
+                return (
+                  <button
+                    key={iso}
+                    type="button"
+                    className={b.option}
+                    style={{ "--i": i } as CSSProperties}
+                    aria-pressed={date === iso}
+                    disabled={advancing}
+                    onClick={(e) => {
+                      burst(e.currentTarget);
+                      setDate(iso);
+                      // 選了候選時段，就清掉之前自己挑的時間
+                      setFreeDay("");
+                      setOwnIso("");
+                      answer("date");
+                    }}
+                  >
+                    <span>
+                      {parts.date}（{parts.weekday}）
+                    </span>
+                    <span className={b.optionSub}>{parts.time}</span>
+                  </button>
+                );
+              })}
+            </div>
           ) : (
-            <Other key="free" avatar={them} delay={200}>
+            <p key="free" className={b.hint}>
               {tx("dateFree")}
-            </Other>
+            </p>
           )}
-          {answered.includes("date") && chosenDate && <Me avatar={me}>{formatDateTime(chosenDate, locale, content.timeZone)}</Me>}
         </>
       );
       if (pickFromList) {
         // 給的時段都不行時的出口
         foot = (
-          <div key="other" className={c.quick}>
-            <button type="button" className={c.qr} disabled={advancing} onClick={() => setOwnTime(true)}>
+          <div key="other" className={b.row}>
+            <button type="button" className={b.pill} onClick={() => !advancing && setOwnTime(true)}>
               {tx("otherTime")}
             </button>
           </div>
@@ -660,15 +660,15 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
         foot = (
           <>
             {openDates.length > 0 && (
-              <div key="list" className={c.quick}>
-                <button type="button" className={c.qr} disabled={advancing} onClick={() => setOwnTime(false)}>
+              <div key="list" className={b.row}>
+                <button type="button" className={b.pill} disabled={advancing} onClick={() => setOwnTime(false)}>
                   {tx("backToList")}
                 </button>
               </div>
             )}
-            <form className={c.inputBar} onSubmit={sendFreeDate} noValidate>
+            <form className={`${b.inputBar} ${b.dateBar}`} onSubmit={sendFreeDate} noValidate>
               <input
-                className={c.textInput}
+                className={b.textInput}
                 type="date"
                 min={todayIn(content.timeZone)}
                 max={lastDayIn(content.timeZone)}
@@ -677,14 +677,14 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
                 onChange={(e) => setFreeDay(e.target.value)}
               />
               <input
-                className={`${c.textInput} ${c.timeInput}`}
+                className={`${b.textInput} ${b.timeInput}`}
                 type="time"
                 step={900}
                 value={freeTime}
                 aria-label={tx("timeLabel")}
                 onChange={(e) => setFreeTime(e.target.value)}
               />
-              <button type="submit" className={c.send} disabled={!freeDay || !freeTime || advancing}>
+              <button type="submit" className={b.send} disabled={!freeDay || !freeTime || advancing}>
                 {tx("send")}
               </button>
             </form>
@@ -699,11 +699,10 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
       const value = isFood ? food : activity;
       body = (
         <>
-          <Other avatar={them} id={qid}>
-            <h1 className={c.ask}>{isFood ? t("foodTitle") : t("activityTitle")}</h1>
-          </Other>
-          <OptionList
-            avatar={them}
+          <h1 id={qid} className={b.title} tabIndex={-1}>
+            <Words text={isFood ? t("foodTitle") : t("activityTitle")} lang={locale} />
+          </h1>
+          <OptionGrid
             options={isFood ? foods : activities}
             value={value}
             disabled={advancing}
@@ -713,7 +712,6 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
               answer(step);
             }}
           />
-          {answered.includes(step) && value && <Me avatar={me}>{value}</Me>}
         </>
       );
       break;
@@ -722,31 +720,22 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
     case "message":
       body = (
         <>
-          <Other avatar={them} id={qid}>
-            <h1 className={c.ask}>{tx("messageAsk")}</h1>
-          </Other>
-          {answered.includes("message") && <Me avatar={me}>{message || tx("messageSkip")}</Me>}
+          <h1 id={qid} className={b.title} tabIndex={-1}>
+            <Words text={tx("messageAsk")} lang={locale} />
+          </h1>
+          <p className={b.hint}>{tx("messageHint")}</p>
+          {answered.includes("message") && message && (
+            <p className={`${b.say} ${b.yay}`} style={{ "--r": "-2deg" } as CSSProperties}>
+              {message}
+            </p>
+          )}
         </>
       );
       foot = (
         <>
-          <div className={c.quick}>
-            <button
-              type="button"
-              className={c.qr}
-              disabled={advancing}
-              onClick={() => {
-                setMessage("");
-                setDraft("");
-                answer("message");
-              }}
-            >
-              {tx("messageSkip")}
-            </button>
-          </div>
-          <form className={c.inputBar} onSubmit={sendMessage}>
+          <form className={b.inputBar} onSubmit={sendMessage}>
             <input
-              className={c.textInput}
+              className={b.textInput}
               value={draft}
               maxLength={LIMITS.message}
               placeholder={tx("messageInput")}
@@ -760,10 +749,24 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
                 if (e.key === "Enter" && (e.nativeEvent.isComposing || e.keyCode === 229)) e.preventDefault();
               }}
             />
-            <button type="submit" className={c.send} disabled={!draft.trim() || advancing}>
+            <button type="submit" className={b.send} disabled={!draft.trim() || advancing}>
               {tx("send")}
             </button>
           </form>
+          <div className={b.row}>
+            <button
+              type="button"
+              className={b.pill}
+              disabled={advancing}
+              onClick={() => {
+                setMessage("");
+                setDraft("");
+                answer("message");
+              }}
+            >
+              {tx("messageSkip")}
+            </button>
+          </div>
         </>
       );
       break;
@@ -774,48 +777,44 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
         ["date", t("reviewDate"), chosenDate ? formatDateTime(chosenDate, locale, content.timeZone) : "", chosenDate && zone ? zone : undefined],
         ["food", t("reviewFood"), food],
         ["activity", t("reviewActivity"), activity],
-        ["message", t("reviewMessage"), message || tx("messageSkip")],
+        ["message", t("reviewMessage"), message || tx("messageNone")],
       ];
       body = (
         <>
-          <Other avatar={them} id={qid}>
-            <h1 className={c.ask}>{tx("reviewAsk")}</h1>
-          </Other>
-          <Other avatar={them} wide delay={200}>
-            <ul className={c.summary}>
+          <h1 id={qid} className={b.title} tabIndex={-1}>
+            <Words text={tx("reviewAsk")} lang={locale} />
+          </h1>
+          <div className={b.card}>
+            <ul className={b.summary}>
               {rows.map(([target, label, value, sub]) => (
                 <li key={target}>
-                  <button type="button" disabled={sending} onClick={() => editStep(target)}>
-                    <span className={c.sumLabel}>{label}</span>
+                  <button type="button" data-row={target} disabled={sending} onClick={() => editStep(target)}>
+                    <span className={b.sumLabel}>{label}</span>
                     <span>
-                      <span className={c.sumValue}>{value}</span>
-                      {sub && <span className={c.sumSub}>{sub}</span>}
+                      <span className={b.sumValue}>{value}</span>
+                      {sub && <span className={b.sumSub}>{sub}</span>}
                     </span>
-                    <span aria-hidden="true">›</span>
+                    <BackIcon />
                   </button>
                 </li>
               ))}
             </ul>
-          </Other>
-          <Other avatar={them} delay={400}>
-            {tx("reviewHint")}
-          </Other>
+          </div>
+          <p className={b.note}>{tx("reviewHint")}</p>
         </>
       );
       foot = (
-        <div className={c.submitBar}>
-          <button type="button" className={c.bigBtn} disabled={sending || !chosenDate || !food || !activity} onClick={submit}>
-            <Swap active={sending} off={t("submit")} on={t("submitting")} />
-          </button>
-        </div>
+        <button type="button" className={b.big} disabled={sending || !chosenDate || !food || !activity} onClick={submit}>
+          <Swap active={sending} off={t("submit")} on={t("submitting")} />
+        </button>
       );
       break;
     }
 
     case "done":
       if (saved) {
-        body = <Done invite={invite} answer={saved} them={them} me={me} qid={qid} revisit={revisit} />;
-        foot = <CalendarLinks invite={invite} answer={saved} onChange={changeAnswer} />;
+        body = <Done invite={invite} answer={saved} qid={qid} revisit={revisit} image={cardUrl} onImage={setCard} />;
+        foot = <DoneButtons invite={invite} answer={saved} image={cardUrl} onChange={changeAnswer} />;
       }
       break;
   }
@@ -823,74 +822,63 @@ export function InviteFlow({ invite, defaults, preview = false }: { invite: Publ
   // 回覆過後按「改時間」，選時間這頁可以回到原本的約定
   // 從確認頁進來的回確認頁；改回覆時的確認頁回完成頁
   const backTarget = fromReview ? "review" : step === "review" && saved ? "done" : BACK_TO[step];
+  const shot = SHOTS.indexOf(step);
+  const current = step === "done" ? SHOTS.length : Math.max(shot, 0);
+  const left = step === "letter" ? SHOTS.length : SHOTS.length - current;
 
   return (
-    <main className={c.invitePage}>
-      <section ref={chatRef} className={`${c.chat} ${c.full}`} aria-labelledby={qid}>
-        <header className={c.bar}>
+    <main className={b.invitePage}>
+      <section ref={boothRef} className={`${b.booth} ${b.full}`} data-field={FIELD[step]} aria-labelledby={qid}>
+        <Sparkles />
+        <header className={b.hud}>
           <button
             type="button"
-            className={backTarget ? c.barBack : `${c.barBack} ${c.barHidden}`}
+            className={backTarget ? b.hudBtn : `${b.hudBtn} ${b.hudHidden}`}
             aria-label={tf("back")}
             disabled={sending}
             onClick={() => backTarget && goTo(backTarget, false)}
           >
-            <span aria-hidden="true">‹</span>
+            <BackIcon />
           </button>
-          <p className={c.barTitle} aria-live="off">
-            {typing ? (
-              <span key="typing" className={`${c.typing} ${c.barSwap}`}>
-                {tx("typing")}
-              </span>
-            ) : (
-              <span key="name" className={c.barSwap}>
-                {content.fromName}
-              </span>
-            )}
-          </p>
-          <button type="button" className={c.barSound} aria-label={muted ? tx("soundOn") : tx("soundOff")} onClick={toggleSound}>
-            <span key={String(muted)} aria-hidden="true">
-              {muted ? "🔇" : "🔊"}
-            </span>
+          <div className={b.hudMid}>
+            <p className={b.hudLabel}>{tx("boothOf", { name: content.fromName })}</p>
+            <Shots total={SHOTS.length} current={step === "letter" ? -1 : current} label={tx("shotsLeft", { count: left })} />
+          </div>
+          <button type="button" className={b.hudBtn} aria-label={muted ? tx("soundOn") : tx("soundOff")} onClick={toggleSound}>
+            <SoundIcon muted={muted} />
           </button>
         </header>
-        <div ref={bodyRef} key={step} className={c.body} data-dir={dir} data-quick={fromReview || dir === -1} tabIndex={-1} aria-live="polite">
-          <Stamp locale={locale} />
-          {preview && <p className={c.stamp}>{tx("previewNote")}</p>}
+        <div ref={stageRef} key={step} className={b.stage} data-dir={dir} data-quick={fromReview || dir === -1} tabIndex={-1}>
+          {preview && <p className={b.note}>{tx("previewNote")}</p>}
           {body}
           {error && (
-            <Other avatar={them} tone="error">
+            <p className={b.error} role="alert">
               {error}
-            </Other>
+            </p>
           )}
         </div>
+        {/* 台詞貼紙每換一句就重建，讀屏靠這個一直都在的區域唸出來 */}
+        <p className="sr-only" aria-live="polite">
+          {step === "ask" ? (saidYes ? tx("yay") : noCount > 0 ? noLines[Math.min(noCount, noLines.length) - 1] : "") : ""}
+        </p>
         {/* 沒有底部按鈕的頁也留著空的 foot，換頁時它的上緣才有「從哪滑到哪」 */}
-        <div className={c.foot}>{foot}</div>
+        <div className={b.foot}>{foot}</div>
 
-        {envelope !== "closed" && (
-          <div className={envelope === "closing" ? `${c.overlay} ${c.overlayOut}` : c.overlay}>
-            <Envelope
-              toName={content.toName}
-              autoOpenMs={650}
-              onOpen={() => {
-                markOpened();
-                const audio = getAudio();
-                audio.play("paper");
-                if (content.music) audio.startMusic();
-              }}
-              onOpened={() => {
-                // 問句頁先在遮罩底下排好，遮罩再淡出：信紙像是攤開成聊天
-                goTo("ask");
-                setEnvelope("closing");
-                later(() => setEnvelope("closed"), reduceMotion() ? 0 : dur(3));
-              }}
-            />
+        {shutter && (
+          <div className={b.shutter} aria-hidden="true">
+            {[3, 2, 1].map((n, i) => (
+              <span key={n} className={b.count} style={{ "--i": i } as CSSProperties}>
+                {n}
+              </span>
+            ))}
+            <span className={b.flash} />
+            <span className={b.snap}>{tx("snap")}</span>
           </div>
         )}
       </section>
 
       {!preview && step !== "done" && (
-        <footer className={c.report}>
+        <footer className={b.report}>
           <ReportButton inviteId={invite.id} />
         </footer>
       )}
@@ -909,33 +897,59 @@ function useCalendar(invite: PublicInvite, answer: Answer) {
   return { googleUrl: googleCalendarUrl(title, details, answer.date), icsUrl };
 }
 
-function CalendarLinks({ invite, answer, onChange }: { invite: PublicInvite; answer: Answer; onChange: () => void }) {
+/**
+ * 完成頁底部：兩欄等寬。第一列「存下貼紙」＋「修改回覆」，第二列兩種行事曆。
+ * 貼紙條還在畫的時候，存圖按鈕先占著位置（停用），畫好時不會把其他按鈕擠動。
+ */
+function DoneButtons({ invite, answer, image, onChange }: { invite: PublicInvite; answer: Answer; image: string; onChange: () => void }) {
   const t = useTranslations("invite");
   const tx = useTranslations("invite.chat");
   const { googleUrl, icsUrl } = useCalendar(invite, answer);
   return (
-    <div className={c.quick}>
-      <a className={c.qr} href={googleUrl} target="_blank" rel="noreferrer">
-        {t("addGoogle")}
-      </a>
-      <a className={c.qr} href={icsUrl} download="date.ics">
-        {t("addIcs")}
-      </a>
-      {/* 常用的行事曆放前面，改回覆放最後 */}
-      <button type="button" className={c.qr} onClick={onChange}>
-        {tx("changeAnswer")}
+    <div className={b.doneFoot}>
+      {image !== CARD_FAILED && (
+        <button type="button" className={b.go} disabled={!image} onClick={() => saveCard(image)}>
+          <span>
+            <Words text={tx("saveCard")} lang={invite.locale} />
+          </span>
+        </button>
+      )}
+      <button type="button" className={b.pill} onClick={onChange}>
+        <span>
+          <Words text={tx("changeAnswer")} lang={invite.locale} />
+        </span>
       </button>
+      {/* 按鈕窄時會換行：用 Words 讓「日曆」這種詞不被拆開 */}
+      <a className={b.pill} href={googleUrl} target="_blank" rel="noreferrer">
+        <span>
+          <Words text={t("addGoogle")} lang={invite.locale} />
+        </span>
+      </a>
+      <a className={b.pill} href={icsUrl} download="date.ics">
+        <span>
+          <Words text={t("addIcs")} lang={invite.locale} />
+        </span>
+      </a>
     </div>
   );
 }
 
 const CARD_FAILED = "failed";
 
-function Done({ invite, answer, them, me, qid, revisit }: { invite: PublicInvite; answer: Answer; them: string; me: string; qid: string; revisit: boolean }) {
+type DoneProps = {
+  invite: PublicInvite;
+  answer: Answer;
+  qid: string;
+  revisit: boolean;
+  image: string;
+  /** 直接接 setState：參照固定，畫圖的 effect 才不會每次 render 都重跑 */
+  onImage: (card: { answer: Answer; url: string }) => void;
+};
+
+function Done({ invite, answer, qid, revisit, image, onImage }: DoneProps) {
   const t = useTranslations("invite");
   const tx = useTranslations("invite.chat");
   const { content, locale } = invite;
-  const [image, setImage] = useState("");
   const zone = useForeignZone(locale, content.timeZone);
   const raw = formatDateTime(answer.date, locale, content.timeZone);
   const when = zone ? tx("withZone", { when: raw, zone }) : raw;
@@ -951,54 +965,50 @@ function Done({ invite, answer, them, me, qid, revisit }: { invite: PublicInvite
         { label: t("reviewMessage"), value: answer.message },
       ],
       footer: t("cardFooter", { to: content.toName, from: content.fromName }),
+      photos: content.photos,
     })
       .then((url) => {
-        if (!cancelled) setImage(url);
+        if (!cancelled) onImage({ answer, url });
       })
       .catch(() => {
         // 畫不出圖時改用文字列出約定
-        if (!cancelled) setImage(CARD_FAILED);
+        if (!cancelled) onImage({ answer, url: CARD_FAILED });
       });
     return () => {
       cancelled = true;
     };
-  }, [t, when, answer, content.toName, content.fromName]);
+  }, [t, when, answer, content.toName, content.fromName, content.photos, onImage]);
 
   return (
     <>
-      {revisit ? <Other avatar={them}>{tx("welcomeBack", { to: content.toName })}</Other> : <Me avatar={me}>{t("submit")}</Me>}
-      <Other avatar={them} id={qid} delay={300}>
-        <h1 className={c.ask}>{t("doneTitle")}</h1>
-      </Other>
-      <Other avatar={them} wide delay={500}>
-        <div className={c.cardBody}>
-          <Countdown iso={answer.date} />
-        </div>
-      </Other>
+      {revisit && <p className={b.hint}>{tx("welcomeBack", { to: content.toName })}</p>}
+      <h1 id={qid} className={b.title} tabIndex={-1}>
+        <Words text={t("doneTitle")} lang={locale} />
+      </h1>
       {image === CARD_FAILED ? (
-        <Other avatar={them} delay={700}>
-          <span style={{ whiteSpace: "pre-line" }}>{[when, answer.food, answer.activity, answer.message].filter(Boolean).join("\n")}</span>
-        </Other>
+        <div className={b.card}>
+          <span style={{ whiteSpace: "pre-line", fontWeight: 800 }}>{[when, answer.food, answer.activity, answer.message].filter(Boolean).join("\n")}</span>
+        </div>
       ) : (
-        <Other avatar={them} bare delay={700}>
-          {image ? (
-            <div className={c.cardWrap}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img className={c.cardImage} src={image} alt={`${t("cardTitle")}：${when}，${answer.food}，${answer.activity}`} />
-              <button type="button" className="btn btn-small" onClick={() => saveCard(image)}>
-                {tx("saveCard")}
-              </button>
-            </div>
-          ) : (
-            <div className={c.cardSkeleton} />
-          )}
-        </Other>
+        // 出紙口：貼紙條從上面這條縫裡印出來
+        <div className={b.printer}>
+          <div className={b.slot} aria-hidden="true" />
+          <div className={b.stripWrap}>
+            {image ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img className={b.strip} src={image} alt={[`${t("cardTitle")}：${when}`, answer.food, answer.activity, answer.message].filter(Boolean).join("，")} />
+            ) : (
+              <div className={b.stripSkeleton} />
+            )}
+          </div>
+        </div>
       )}
+      <Countdown iso={answer.date} />
     </>
   );
 }
 
-/** 存確認單：手機能分享圖片就叫出分享（可存到相簿），不行就直接下載 */
+/** 存貼紙條：手機能分享圖片就叫出分享（可存到相簿），不行就直接下載 */
 async function saveCard(dataUrl: string) {
   try {
     const blob = await (await fetch(dataUrl)).blob();
@@ -1017,36 +1027,34 @@ async function saveCard(dataUrl: string) {
   link.click();
 }
 
-function OptionList({
-  avatar,
-  options,
-  value,
-  disabled,
-  onPick,
-}: {
-  avatar: string;
-  options: string[];
-  value: string;
-  disabled: boolean;
-  onPick: (v: string) => void;
-}) {
+/** 吃什麼、做什麼的大選項：兩欄方塊，按下噴星星、蓋 OK 章 */
+function OptionGrid({ options, value, disabled, onPick }: { options: string[]; value: string; disabled: boolean; onPick: (v: string) => void }) {
   return (
-    <Other avatar={avatar} wide delay={200}>
-      <div className={c.options}>
-        {options.map((option) => {
-          const { emoji, text } = splitEmoji(option);
-          return (
-            <button key={option} type="button" className={c.option} aria-pressed={value === option} disabled={disabled} onClick={() => onPick(option)}>
-              {emoji && (
-                <span className={c.optionEmoji} aria-hidden="true">
-                  {emoji}
-                </span>
-              )}
-              <span>{text}</span>
-            </button>
-          );
-        })}
-      </div>
-    </Other>
+    <div className={b.options}>
+      {options.map((option, i) => {
+        const { emoji, text } = splitEmoji(option);
+        return (
+          <button
+            key={option}
+            type="button"
+            className={b.option}
+            style={{ "--i": i } as CSSProperties}
+            aria-pressed={value === option}
+            disabled={disabled}
+            onClick={(e) => {
+              burst(e.currentTarget);
+              onPick(option);
+            }}
+          >
+            {emoji && (
+              <span className={b.optionEmoji} aria-hidden="true">
+                {emoji}
+              </span>
+            )}
+            <span>{text}</span>
+          </button>
+        );
+      })}
+    </div>
   );
 }

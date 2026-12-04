@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
-import s from "@/components/chat/chat.module.css";
+import s from "@/components/booth/booth.module.css";
 
 export function Countdown({ iso }: { iso: string }) {
   const t = useTranslations("invite");

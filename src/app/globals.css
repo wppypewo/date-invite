@@ -1,57 +1,80 @@
+/*!
+ * 方向契約（impeccable，seed d8803881，使用者選定「拍貼機」，code-led）
+ * THESIS：約會本來就會去拍大頭貼。整個邀請是一台拍貼機：一題一個機台畫面，最後印出一條約會貼紙；不做聊天框、不做粉紅告白頁。
+ * OWN-WORLD：螢光粉／電光藍／檸檬黃滿版場地＋白色網點；白色貼紙卡；粗圓體大字加白邊；街機按鈕（底下有一圈厚度，按下整顆陷下去）；OK 印章、星星閃粉、3‧2‧1 喀嚓。
+ * STORY：收信人一路只要點大按鈕；按「不要」會被台詞貼紙攔住、按鈕逃跑；說好就倒數拍照，最後貼紙條從出紙口印出來。
+ * FIRST VIEWPORT：手機滿版機台。上方：返回、還剩幾題的底片格、喇叭；中間：大字問題壓在彩色場地上；下方：兩三顆巨型按鈕，主要動作在拇指範圍。
+ * FORM：自選方向卡（IMPECCABLE'S PICK），code-led。
+ * FINISH：unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
+ */
+
 /*
- * 視覺系統：手繪貼紙風
- * 形狀規則：卡片用不規則手繪圓角（--wobble）；按鈕與標籤用膠囊；輸入框 14px
- * 顏色：單一強調色（番茄紅），紙張底色＋墨水藍文字；深色模式整頁切換
+ * 視覺系統：拍貼機
+ * 顏色：三種場地色（粉、藍、黃）輪流當整個畫面的底，上面放白色貼紙卡；文字用葡萄墨色
+ * 形狀：卡片 28px、選項 22px、按鈕膠囊；按鈕底下一圈「機台厚度」，按下會陷下去
  */
 :root {
-  --paper: #fff7ea;
-  --paper-2: #ffeed6;
-  --card: #fffdf8;
-  --ink: #2e2a47;
-  --ink-soft: #5b5672;
-  --accent: #d93a4a;
-  --on-accent: #ffffff;
-  --accent-soft: #ffd9d3;
-  --danger: #b4232f;
-  --line: 2.5px solid var(--ink);
-  --sticker: 3px 3px 0 var(--ink);
-  --sticker-lg: 5px 5px 0 var(--ink);
-  --wobble: 255px 18px 225px 16px / 16px 225px 18px 255px;
-  --wobble-2: 20px 240px 18px 230px / 230px 16px 240px 20px;
-  --radius-input: 14px;
+  --pink: #ff3ea5;
+  --pink-deep: #e6007e;
+  --pink-lip: #a3005a;
+  --pink-soft: #ffe1f1;
+  --blue: #2e6bff;
+  --blue-deep: #1f4fd6;
+  --blue-lip: #1236a0;
+  --lemon: #f4ff3a;
+  --lemon-lip: #b3bd00;
+  --ink: #1a1033;
+  --ink-soft: #4d3d6b;
+  --paper: #fff0f8;
+  --card: #ffffff;
+  --card-lip: #e3d3ee;
+  --line-soft: #eadcf2;
+  --danger: #d7002f;
+  --on-pink: #ffffff;
+  /* 場地：預設粉；各畫面用 data-field 換 */
+  --field: var(--pink);
+  --field-dot: rgba(255, 255, 255, 0.28);
+  --on-field: var(--ink);
+  --radius-card: 28px;
+  --radius-tile: 22px;
+  --lift: 0 18px 36px -16px rgba(122, 0, 70, 0.45);
   /*
    * 動效語言：四條曲線、四檔時長，全站同一類變化用同一組
    * --ease-out    進場、位移、換頁：起步快、收尾慢，東西「停好」
    * --ease-in     退場：起步慢、離開快，不拖住下一個動作
-   * --ease-spring 正面回饋（勾、加入、「好」變大）：收尾微微過衝
-   * --ease-inout  原地來回（等待中的呼吸、漂浮）
-   * --dur-1 按壓、懸停、顏色　--dur-2 小元件出現消失、換字、勾
-   * --dur-3 泡泡、換頁、移動　--dur-4 招牌時刻（拆信、卡片）
+   * --ease-spring 正面回饋（OK 章、加入、「好」變大、貼紙彈出）：收尾過衝
+   * --ease-inout  原地來回（閃粉、漂浮、等待中的呼吸）
+   * --dur-1 按壓、懸停、顏色　--dur-2 小元件出現消失、換字、章
+   * --dur-3 卡片、換頁、移動　--dur-4 招牌時刻（拆信、喀嚓、印貼紙）
    * JS（src/lib/motion.ts）讀同一組變數，不另外寫數字
    */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in: cubic-bezier(0.55, 0, 0.75, 0.25);
-  --ease-spring: cubic-bezier(0.34, 1.3, 0.64, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --ease-inout: cubic-bezier(0.65, 0, 0.35, 1);
   --dur-1: 120ms;
-  --dur-2: 180ms;
-  --dur-3: 280ms;
-  --dur-4: 520ms;
-  --font: var(--font-huninn), "PingFang TC", "PingFang SC", "Microsoft JhengHei", system-ui, sans-serif;
+  --dur-2: 200ms;
+  --dur-3: 320ms;
+  --dur-4: 560ms;
+  --font: var(--font-round), "PingFang TC", "PingFang SC", "Microsoft JhengHei", system-ui, sans-serif;
   color-scheme: light;
 }
 
+/* 深色：晚上的機台，場地換成深色霓虹，按鈕維持螢光粉 */
 @media (prefers-color-scheme: dark) {
   :root {
-    --paper: #1e1b2c;
-    --paper-2: #29253d;
-    --card: #2b2740;
-    --ink: #fff1e0;
-    --ink-soft: #cbc3db;
-    --accent: #ff6b78;
-    --on-accent: #1e1b2c;
-    --accent-soft: #4a2a3a;
-    --danger: #ff8a93;
+    --pink-soft: #3d1236;
+    --ink: #fff2fb;
+    --ink-soft: #d9c6ee;
+    --paper: #150b26;
+    --card: #241838;
+    --card-lip: #0d0619;
+    --line-soft: #3a2a55;
+    --danger: #ff6b8b;
+    --field: #4d0f3d;
+    --field-dot: rgba(255, 62, 165, 0.22);
+    --on-field: #fff2fb;
+    --lift: 0 18px 36px -14px rgba(0, 0, 0, 0.7);
     color-scheme: dark;
   }
 }
@@ -69,14 +92,13 @@ body {
 body {
   min-height: 100dvh;
   background-color: var(--paper);
-  /* 方格筆記紙紋理 */
-  background-image:
-    linear-gradient(to right, color-mix(in srgb, var(--ink) 6%, transparent) 1px, transparent 1px),
-    linear-gradient(to bottom, color-mix(in srgb, var(--ink) 6%, transparent) 1px, transparent 1px);
-  background-size: 28px 28px;
+  /* 拍貼機背景常見的網點 */
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--pink) 16%, transparent) 2px, transparent 2.6px);
+  background-size: 24px 24px;
   color: var(--ink);
   font-family: var(--font);
-  font-size: 17px;
+  font-size: 18px;
+  font-weight: 500;
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
@@ -84,6 +106,7 @@ body {
 
 a {
   color: inherit;
+  text-underline-offset: 4px;
 }
 
 img {
@@ -91,76 +114,104 @@ img {
   display: block;
 }
 
-:focus-visible {
-  outline: 3px dashed var(--accent);
-  outline-offset: 3px;
+::selection {
+  background: var(--lemon);
+  color: #1a1033;
 }
 
-/* ---------- 按鈕 ---------- */
+:focus-visible {
+  /* 深墨色：粉、藍、黃三種場地上都在 3:1 以上（藍色框遇到藍底會看不見） */
+  outline: 4px solid var(--ink);
+  outline-offset: 3px;
+  border-radius: 12px;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--pink) 55%, transparent) transparent;
+}
+
+/* ---------- 街機按鈕 ----------
+ * 底下的 --lip 是按鈕的厚度；按下時整顆往下陷、厚度歸零（按到了一眼看得出來）
+ */
 .btn {
+  --lip: var(--card-lip);
   appearance: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.4em;
-  min-height: 48px;
-  padding: 0.55em 1.4em;
-  border: var(--line);
+  min-height: 52px;
+  padding: 0.5em 1.4em;
+  border: 3px solid var(--card);
   border-radius: 999px;
-  background: var(--card);
+  background: var(--card) linear-gradient(to bottom, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0) 55%);
   color: var(--ink);
   font: inherit;
   font-size: 1.05rem;
+  font-weight: 700;
   white-space: nowrap;
   text-decoration: none;
   cursor: pointer;
-  box-shadow: var(--sticker);
+  box-shadow:
+    0 5px 0 var(--lip),
+    0 12px 20px -10px rgba(26, 16, 51, 0.35);
   transition:
-    transform var(--dur-1) var(--ease-out),
+    translate var(--dur-1) var(--ease-out),
     box-shadow var(--dur-1) var(--ease-out),
     background-color var(--dur-1),
+    scale var(--dur-1) var(--ease-out),
     opacity var(--dur-2);
   touch-action: manipulation;
   user-select: none;
 }
 
-/* 觸控裝置點完會卡在 :hover，懸停效果只給有游標的裝置 */
 @media (hover: hover) {
-  .btn:hover {
-    transform: translate(-1px, -1px);
-    box-shadow: 4px 4px 0 var(--ink);
+  .btn:hover:not(:disabled) {
+    translate: 0 -2px;
+    box-shadow:
+      0 7px 0 var(--lip),
+      0 16px 24px -10px rgba(26, 16, 51, 0.35);
   }
 }
 
-/* 按下立刻壓下去，放開才用正常時長彈回 */
-.btn:active {
-  transform: translate(2px, 2px);
-  box-shadow: 1px 1px 0 var(--ink);
+.btn:active:not(:disabled) {
+  translate: 0 5px;
+  box-shadow:
+    0 0 0 var(--lip),
+    0 4px 8px -4px rgba(26, 16, 51, 0.35);
   transition-duration: 40ms;
 }
 
 .btn:disabled {
-  opacity: 0.5;
+  opacity: 0.55;
   cursor: not-allowed;
-  transform: none;
-  box-shadow: var(--sticker);
 }
 
 .btn-primary {
-  background: var(--accent);
-  color: var(--on-accent);
+  --lip: var(--pink-lip);
+  border-color: #fff;
+  background-color: var(--pink-deep);
+  color: var(--on-pink);
 }
 
 .btn-small {
-  min-height: 44px;
+  min-height: 48px;
   padding: 0.3em 1em;
   font-size: 0.95rem;
-  box-shadow: 2px 2px 0 var(--ink);
+  border-width: 2px;
+  box-shadow:
+    0 4px 0 var(--lip),
+    0 8px 14px -8px rgba(26, 16, 51, 0.35);
+}
+
+.btn-small:active:not(:disabled) {
+  translate: 0 4px;
 }
 
 .btn-text {
   appearance: none;
-  min-height: 44px;
+  min-height: 48px;
   border: 0;
   background: none;
   padding: 0.4em 0.2em;
@@ -168,64 +219,51 @@ img {
   font: inherit;
   font-size: 0.95rem;
   text-decoration: underline;
-  text-underline-offset: 3px;
+  text-underline-offset: 4px;
   cursor: pointer;
 }
 
 /* ---------- 表單 ---------- */
-.field {
-  display: grid;
-  gap: 0.4rem;
-}
-
 .label {
   font-size: 1.05rem;
+  font-weight: 700;
 }
 
 .help {
   margin: 0;
   color: var(--ink-soft);
-  font-size: 0.9rem;
-}
-
-.error-text {
-  margin: 0;
-  color: var(--danger);
-  font-size: 0.9rem;
+  font-size: 0.95rem;
 }
 
 .input {
   width: 100%;
-  min-height: 48px;
-  padding: 0.55em 0.8em;
-  border: var(--line);
-  border-radius: var(--radius-input);
+  min-height: 52px;
+  padding: 0.55em 0.9em;
+  border: 3px solid var(--line-soft);
+  border-radius: 16px;
   background: var(--card);
   color: var(--ink);
   font: inherit;
   /* 16px 以上，避免 iOS 聚焦時自動放大 */
   font-size: 1rem;
+  caret-color: var(--pink-deep);
+  transition: border-color var(--dur-1);
 }
 
-.input::placeholder {
-  color: color-mix(in srgb, var(--ink-soft) 85%, transparent);
+.input:focus {
+  border-color: var(--pink);
 }
 
-.input[aria-invalid="true"] {
-  border-color: var(--danger);
-}
-
-/* ---------- 手繪卡片 ---------- */
-.wobble-card {
+/* ---------- 貼紙卡 ---------- */
+.sticker-card {
   background: var(--card);
-  border: var(--line);
-  border-radius: var(--wobble);
-  box-shadow: var(--sticker-lg);
+  border-radius: var(--radius-card);
+  box-shadow: var(--lift);
 }
 
 /*
  * 同一個位置換字（複製→已複製、送出→送出中）：兩段字疊在同一格，
- * 寬度取較寬的那段，換字時按鈕不會變寬變窄；舊字往上淡出，新字從下淡入
+ * 寬度取較寬的那段，換字時按鈕不會變寬變窄；舊字往上淡出，新字從下彈入
  */
 .swap {
   display: inline-grid;
@@ -233,20 +271,22 @@ img {
 
 .swap > * {
   grid-area: 1 / 1;
+  /* 兩段字行數不同時（例如換成較長的「已複製，貼給…」），短的那段垂直置中 */
+  align-self: center;
   transition:
     opacity var(--dur-2) var(--ease-out),
-    translate var(--dur-2) var(--ease-out);
+    translate var(--dur-2) var(--ease-spring);
 }
 
 .swap[data-on="false"] > :last-child {
   opacity: 0;
-  translate: 0 0.5em;
+  translate: 0 0.6em;
   transition-timing-function: var(--ease-in);
 }
 
 .swap[data-on="true"] > :first-child {
   opacity: 0;
-  translate: 0 -0.5em;
+  translate: 0 -0.6em;
   transition-timing-function: var(--ease-in);
 }
 

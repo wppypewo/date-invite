@@ -4,15 +4,15 @@
 
 .body h1 {
   margin: 0;
-  font-size: 1.9rem;
-  font-weight: 400;
+  font-size: 2.1rem;
+  font-weight: 900;
 }
 
 .body h2 {
   margin: 26px 0 6px;
-  font-size: 1.2rem;
-  font-weight: 400;
-  color: var(--accent);
+  font-size: 1.25rem;
+  font-weight: 900;
+  color: var(--pink-deep);
 }
 
 .body p {

@@ -52,7 +52,7 @@ async function InviteLoader({
     const t = await getTranslations("invite");
     return (
       <main className={s.stage}>
-        <div className={`wobble-card ${s.card}`} style={{ textAlign: "center" }}>
+        <div className={`sticker-card ${s.card}`} style={{ textAlign: "center" }}>
           <h1 className={s.stepTitle}>{t("unavailableTitle")}</h1>
           <p>{t("unavailableBody")}</p>
           <Link href="/" className="btn btn-primary">

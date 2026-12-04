@@ -1,4 +1,26 @@
-/* 首頁：手機優先，900px 以上 hero 改左右兩欄 */
+/* 首頁：手機優先，900px 以上 hero 改左右兩欄；右邊是一台可以玩的小拍貼機 */
+
+/* 整頁鋪場地色＋白色網點，跟機台同一個世界；次要文字在粉底上改用深墨色才夠對比 */
+.field {
+  --ink-soft: var(--on-field);
+  min-height: 100dvh;
+  background-color: var(--field);
+  background-image: radial-gradient(circle, var(--field-dot) 2.4px, transparent 3px);
+  background-size: 22px 22px;
+  color: var(--on-field);
+}
+
+/* 清單卡片在白底上，次要字恢復原本的淡墨 */
+.saved {
+  --ink-soft: #4d3d6b;
+  color: var(--ink);
+}
+
+@media (prefers-color-scheme: dark) {
+  .saved {
+    --ink-soft: #d9c6ee;
+  }
+}
 
 .hero {
   display: grid;
@@ -14,37 +36,54 @@
 
 .headline {
   margin: 0;
-  font-size: clamp(2.1rem, 9vw, 3.4rem);
-  font-weight: 400;
-  line-height: 1.22;
+  font-size: clamp(2.3rem, 10vw, 4rem);
+  font-weight: 900;
+  line-height: 1.18;
+  letter-spacing: -0.01em;
   text-wrap: balance;
 }
 
-/* 螢光筆底線：進頁時從左往右劃過一次 */
+/* 重點那幾個字做成一張螢光粉貼紙，進頁時「啪」地貼上去 */
 .headline mark {
-  background: linear-gradient(transparent 58%, var(--accent-soft) 58%, var(--accent-soft) 92%, transparent 92%) no-repeat;
-  background-size: 100% 100%;
-  color: inherit;
-  padding: 0 0.05em;
-  animation: highlight var(--dur-4) var(--ease-out) 200ms backwards;
+  display: inline-block;
+  margin: 0.08em 0;
+  padding: 0 0.22em 0.04em;
+  border: 4px solid #ffffff;
+  border-radius: 0.32em;
+  background: var(--pink-deep);
+  color: #ffffff;
+  rotate: -2deg;
+  box-shadow: var(--lift);
+  animation: slap var(--dur-4) var(--ease-spring) 200ms backwards;
 }
 
-@keyframes highlight {
+@keyframes slap {
   from {
-    background-size: 0% 100%;
+    opacity: 0;
+    scale: 1.6;
+    rotate: -12deg;
   }
+}
+
+.nb {
+  white-space: nowrap;
 }
 
 .sub {
   max-width: 30em;
   margin: 0;
   color: var(--ink-soft);
-  font-size: 1.1rem;
+  font-size: 1.15rem;
+  font-weight: 600;
 }
 
 .cta {
   justify-self: start;
-  font-size: 1.15rem;
+  min-height: 64px;
+  padding-inline: 1.6em;
+  border-width: 4px;
+  font-size: 1.35rem;
+  font-weight: 900;
 }
 
 .demo {
@@ -56,9 +95,14 @@
 .demoHint {
   animation: fade var(--dur-2) var(--ease-out) backwards;
   margin: 0;
-  color: var(--ink-soft);
-  font-size: 0.95rem;
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: var(--lemon);
+  color: #1a1033;
+  font-size: 1rem;
+  font-weight: 800;
   rotate: -2deg;
+  box-shadow: 0 8px 16px -10px rgba(26, 16, 51, 0.45);
 }
 
 @media (min-width: 900px) {
@@ -70,26 +114,31 @@
   }
 }
 
-/* ---------- 建立區：聊天框＋建立過的邀請 ---------- */
+/* ---------- 建立區：拍貼機 ---------- */
 .write {
   display: grid;
   gap: 32px;
-  width: min(100%, 640px);
+  width: min(100%, 560px);
   margin: 0 auto;
   scroll-margin-top: 0;
 }
 
 .sectionTitle {
   margin: 0 0 4px;
-  font-size: 1.25rem;
+  font-size: 1.35rem;
+  font-weight: 900;
 }
 
 .saved {
   position: relative;
   display: grid;
   gap: 8px;
-  width: min(100%, 640px);
+  width: min(100%, 560px);
   margin: 16px auto 40px;
+  padding: 20px;
+  border-radius: var(--radius-card);
+  background: var(--card);
+  box-shadow: var(--lift);
 }
 
 .saved ul {
@@ -107,6 +156,11 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
+  padding-top: 10px;
+}
+
+.saved li + li {
+  border-top: 2px dashed var(--line-soft);
 }
 
 .saved li > span {
@@ -116,11 +170,13 @@
 
 .savedName {
   display: grid;
+  font-weight: 800;
 }
 
 .savedStatus {
   color: var(--ink-soft);
-  font-size: 0.85rem;
+  font-size: 0.9rem;
+  font-weight: 600;
 }
 
 .statusIn {
@@ -141,11 +197,12 @@
   min-width: 22px;
   height: 22px;
   padding: 0 6px;
-  border: 2px solid var(--paper);
+  border: 2px solid #ffffff;
   border-radius: 999px;
-  background: var(--accent);
-  color: var(--on-accent);
-  font-size: 12px;
+  background: var(--blue);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 900;
   line-height: 1;
   /* 新回覆紅點從角落彈出來 */
   animation: pop var(--dur-2) var(--ease-spring) backwards;
@@ -163,16 +220,18 @@
   gap: 8px 12px;
   margin: 4px 0 0;
   padding: 8px 8px 8px 14px;
-  border: 2px solid var(--ink);
-  border-radius: 14px;
-  background: var(--card);
+  border: 0;
+  border-radius: 18px;
+  background: var(--lemon);
+  color: #1a1033;
+  font-weight: 800;
 }
 
 .undoTimer {
   position: absolute;
   inset: auto 0 0;
-  height: 3px;
-  background: var(--accent);
+  height: 4px;
+  background: var(--pink-deep);
   transform-origin: left center;
   animation: drain 6s linear both;
 }

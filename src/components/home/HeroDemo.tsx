@@ -1,15 +1,17 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { getAudio } from "@/lib/audio";
-import { Me, Other, Stamp } from "@/components/chat/Bubbles";
-import { avoidBox, pickSpot } from "@/components/chat/dodge";
-import { ghostOut, reduceMotion, settleAncestors, useFlip } from "@/lib/motion";
-import c from "@/components/chat/chat.module.css";
+import { Shots, Sparkles } from "@/components/booth/Booth";
+import { avoidRect, innerBox, pickSpot, useKeepInside, yesRectAfterDodge } from "@/components/booth/dodge";
+import b from "@/components/booth/booth.module.css";
+import { Words } from "@/components/booth/Words";
+import { burst } from "@/lib/fx";
+import { ghostOut, settleAncestors, useFlip } from "@/lib/motion";
 import s from "./home.module.css";
 
-/** 首頁右側的示範：縮小版的邀請聊天框，可以實際按「不要」看它逃跑 */
+/** 首頁的示範：縮小版的拍貼機問句頁，可以實際按「不要」看它逃跑 */
 export function HeroDemo({ question, noLines }: { question: string; noLines: string[] }) {
   const t = useTranslations("home");
   const ti = useTranslations("invite");
@@ -21,7 +23,7 @@ export function HeroDemo({ question, noLines }: { question: string; noLines: str
       <p key={String(said)} className={s.demoHint}>
         {said ? ti("doneTitle") : t("demoHint")}
       </p>
-      <DemoChat
+      <DemoBooth
         key={round}
         question={question}
         noLines={noLines.slice(0, 4)}
@@ -37,44 +39,26 @@ export function HeroDemo({ question, noLines }: { question: string; noLines: str
   );
 }
 
-function DemoChat({ question, noLines, onYes }: { question: string; noLines: string[]; onYes: () => void }) {
+function DemoBooth({ question, noLines, onYes }: { question: string; noLines: string[]; onYes: () => void }) {
   const t = useTranslations("home");
   const ti = useTranslations("invite");
   const tx = useTranslations("invite.chat");
   const locale = useLocale();
-  const from = t("demoFrom");
-  const them = [...from][0] ?? "♥";
-  const me = [...t("demoTo")][0] ?? "♥";
 
   const [noCount, setNoCount] = useState(0);
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
   const [saidYes, setSaidYes] = useState(false);
-  const [typing, setTyping] = useState(false);
   const boxRef = useRef<HTMLElement>(null);
-  const bodyRef = useRef<HTMLDivElement>(null);
   const yesRef = useRef<HTMLButtonElement>(null);
   const noRef = useRef<HTMLButtonElement>(null);
-  const typingTimer = useRef<number | undefined>(undefined);
 
   const running = noCount >= noLines.length;
   const yesScale = Math.min(1 + noCount * 0.15, 1.6);
   const noScale = running ? 0.85 : Math.max(1 - noCount * 0.08, 0.6);
+  const line = noCount > 0 ? noLines[Math.min(noCount, noLines.length) - 1] : "";
 
-  useEffect(() => () => window.clearTimeout(typingTimer.current), []);
   // 「好」變大、「不要」逃跑時從原位滑過去
-  useFlip(boxRef, `.${c.yes}, .${c.no}`, `${noCount}|${pos?.x}|${pos?.y}|${saidYes}`);
-
-  // 對話變長時只捲動示範框本身，不動整頁
-  useEffect(() => {
-    const body = bodyRef.current;
-    if (body && (noCount || saidYes)) body.scrollTo({ top: body.scrollHeight, behavior: reduceMotion() ? "instant" : "smooth" });
-  }, [noCount, saidYes]);
-
-  function flashTyping() {
-    window.clearTimeout(typingTimer.current);
-    setTyping(true);
-    typingTimer.current = window.setTimeout(() => setTyping(false), 500);
-  }
+  useFlip(boxRef, `.${b.yes}, .${b.no}`, `${noCount}|${pos?.x}|${pos?.y}|${saidYes}`);
 
   function dodge() {
     const box = boxRef.current;
@@ -83,14 +67,20 @@ function DemoChat({ question, noLines, onYes }: { question: string; noLines: str
     if (!box || !no || !yes) return;
     // 外層還在進場時，座標原點會暫時變成外層，先讓它跑完
     settleAncestors(no, box);
-    const area = box.getBoundingClientRect();
-    setPos(pickSpot(area, no.offsetWidth, no.offsetHeight, avoidBox(area, yes.getBoundingClientRect()), pos, 60));
+    const area = innerBox(box);
+    const say = box.querySelector(`.${b.say}`);
+    const avoid = [yesRectAfterDodge(yes, no)];
+    if (say) avoid.push(avoidRect(area, say.getBoundingClientRect(), 8));
+    // 也不要蓋住題目
+    const title = box.querySelector(`.${b.title}`);
+    if (title) avoid.push(avoidRect(area, title.getBoundingClientRect(), 4));
+    setPos(pickSpot(area, no.offsetWidth, no.offsetHeight, avoid, pos, 60));
   }
+  useKeepInside(boxRef, noRef, running && pos !== null, setPos);
 
   function pressNo() {
     getAudio().play("boing");
     setNoCount((n) => n + 1);
-    flashTyping();
     if (noCount + 1 >= noLines.length) requestAnimationFrame(dodge);
   }
 
@@ -107,54 +97,43 @@ function DemoChat({ question, noLines, onYes }: { question: string; noLines: str
   }
 
   return (
-    <section ref={boxRef} className={`${c.chat} ${c.mini}`} aria-label={t("demoHint")}>
-      <header className={c.bar}>
+    <section ref={boxRef} className={`${b.booth} ${b.mini}`} data-field="blue" aria-label={t("demoHint")}>
+      <Sparkles />
+      <header className={b.hud}>
         <span aria-hidden="true" />
-        <p className={c.barTitle} aria-live="off">
-          {typing ? (
-            <span key="typing" className={`${c.typing} ${c.barSwap}`}>
-              {tx("typing")}
-            </span>
-          ) : (
-            <span key="name" className={c.barSwap}>
-              {from}
-            </span>
-          )}
-        </p>
+        <div className={b.hudMid}>
+          <p className={b.hudLabel}>{tx("boothOf", { name: t("demoFrom") })}</p>
+          <Shots total={6} current={0} label={tx("shotsLeft", { count: 6 })} />
+        </div>
         <span aria-hidden="true" />
       </header>
-      <div ref={bodyRef} className={c.body}>
-        <Stamp locale={locale} />
-        <Other avatar={them}>
-          <p className={c.ask}>{question}</p>
-        </Other>
-        {noLines.slice(0, noCount).map((line, i) => (
-          <Fragment key={i}>
-            <Me avatar={me}>{ti("no")}</Me>
-            <Other avatar={them} delay={250}>
-              {line}
-            </Other>
-          </Fragment>
-        ))}
-        {saidYes && (
-          <>
-            <Me avatar={me}>{ti("yes")}</Me>
-            <Other avatar={them} delay={350}>
-              {tx("yay")}
-            </Other>
-          </>
+      <div className={b.stage}>
+        <p className={b.title}>
+          <Words text={question} lang={locale} />
+        </p>
+        {saidYes ? (
+          <p key="yay" className={`${b.say} ${b.yay}`} style={{ "--r": "2deg" } as CSSProperties}>
+            <Words text={tx("yay")} lang={locale} />
+          </p>
+        ) : (
+          line && (
+            <p key={noCount} className={b.say} style={{ "--r": noCount % 2 ? "2deg" : "-2deg" } as CSSProperties}>
+              <Words text={line} lang={locale} />
+            </p>
+          )
         )}
       </div>
-      <div className={c.foot}>
-        <div className={c.answerRow} style={{ "--yes-scale": yesScale, "--no-scale": noScale } as CSSProperties}>
+      <div className={b.foot}>
+        <div className={b.answerRow} style={{ "--yes-scale": yesScale, "--no-scale": noScale } as CSSProperties}>
           <button
             ref={yesRef}
             type="button"
-            className={c.yes}
+            className={b.yes}
             disabled={saidYes}
             onClick={() => {
               getAudio().play("tada");
               ghostOut(noRef.current);
+              burst(yesRef.current, 12);
               setSaidYes(true);
               onYes();
             }}
@@ -165,7 +144,7 @@ function DemoChat({ question, noLines, onYes }: { question: string; noLines: str
             <button
               ref={noRef}
               type="button"
-              className={`${c.no} ${running && pos ? c.noRunning : ""}`}
+              className={`${b.no} ${running && pos ? b.noRunning : ""}`}
               style={running && pos ? { left: pos.x, top: pos.y } : undefined}
               onClick={running ? dodge : pressNo}
               onPointerDown={onNoPointerDown}

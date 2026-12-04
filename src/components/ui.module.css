@@ -24,28 +24,29 @@
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  gap: 8px;
-  font-size: 1.25rem;
+  gap: 10px;
+  font-size: 1.3rem;
+  font-weight: 900;
   text-decoration: none;
 }
 
 .brandMark {
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
-  border: var(--line);
+  width: 40px;
+  height: 40px;
+  border: 3px solid #ffffff;
   border-radius: 50%;
-  background: var(--accent);
-  color: var(--on-accent);
-  font-size: 1rem;
+  background: var(--pink-deep);
+  color: #ffffff;
+  box-shadow: 0 4px 0 var(--pink-lip);
   rotate: -8deg;
   transition:
     rotate var(--dur-3) var(--ease-spring),
     scale var(--dur-1) var(--ease-out);
 }
 
-/* 指到首頁連結時，愛心章轉正、稍微放大 */
+/* 指到首頁連結時，愛心貼紙轉正、稍微放大 */
 @media (hover: hover) {
   .brand:hover .brandMark {
     rotate: 0deg;
@@ -74,7 +75,8 @@
   padding: 0 8px;
   border-radius: 999px;
   color: var(--ink-soft);
-  font-size: 0.9rem;
+  font-size: 0.95rem;
+  font-weight: 800;
   text-decoration: none;
   transition: scale var(--dur-1) var(--ease-out);
 }
@@ -85,7 +87,6 @@
 }
 
 .langs a[aria-current="true"] {
-  border: 2px solid var(--ink);
   color: var(--ink);
   background: var(--card);
 }
@@ -93,6 +94,11 @@
 .copyField {
   display: grid;
   gap: 6px;
+}
+
+.copyField .label {
+  font-size: 0.95rem;
+  font-weight: 900;
 }
 
 .copyRow {
@@ -113,7 +119,8 @@
   gap: 4px 16px;
   padding: 32px 16px 40px;
   color: var(--ink-soft);
-  font-size: 0.9rem;
+  font-size: 0.95rem;
+  font-weight: 600;
 }
 
 .footer p {

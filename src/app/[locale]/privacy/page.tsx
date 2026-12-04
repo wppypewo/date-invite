@@ -16,7 +16,7 @@ export default async function PrivacyPage() {
     <>
       <div className={ui.narrow}>
         <SiteHeader path="/privacy" />
-        <main className={`wobble-card ${s.body}`}>
+        <main className={`sticker-card ${s.body}`}>
           <h1>{t("title")}</h1>
           <p className={s.updated}>{t("updated")}</p>
           {SECTIONS.map((key) => (

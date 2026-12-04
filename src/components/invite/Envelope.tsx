@@ -14,7 +14,7 @@ type Props = {
   autoOpenMs?: number;
 };
 
-/** 可以點開的信封；動畫只用 transform／translate */
+/** 拍貼機裡的信封：點一下封口翻開、信紙抽出；動畫只用 transform／translate */
 export function Envelope({ toName, onOpen, onOpened, autoOpenMs }: Props) {
   const t = useTranslations("invite");
   const [opened, setOpened] = useState(false);
@@ -50,7 +50,7 @@ export function Envelope({ toName, onOpen, onOpened, autoOpenMs }: Props) {
       <span className={`${s.envelope} ${opened ? s.opened : ""}`}>
         {/* 信封背面 */}
         <svg className={s.envBack} viewBox="0 0 300 200" aria-hidden="true">
-          <path d="M4 6 Q150 2 296 5 L295 196 Q150 199 5 195 Z" fill="var(--paper-2)" stroke="var(--ink)" strokeWidth="3" strokeLinejoin="round" />
+          <path d="M4 6 Q150 2 296 5 L295 196 Q150 199 5 195 Z" fill="#ffc2e2" stroke="#1a1033" strokeWidth="4" strokeLinejoin="round" />
         </svg>
         <span className={s.envLetter} aria-hidden="true">
           ♥
@@ -59,20 +59,18 @@ export function Envelope({ toName, onOpen, onOpened, autoOpenMs }: Props) {
         <svg className={s.envFront} viewBox="0 0 300 200" aria-hidden="true">
           <path
             d="M5 70 L150 142 L295 68 L295 196 Q150 199 5 195 Z"
-            fill="var(--card)"
-            stroke="var(--ink)"
-            strokeWidth="3"
+            fill="#ffffff"
+            stroke="#1a1033"
+            strokeWidth="4"
             strokeLinejoin="round"
           />
         </svg>
         {/* 封口蓋 */}
         <span className={s.envFlap} aria-hidden="true">
           <svg viewBox="0 0 300 128" width="100%" height="100%" preserveAspectRatio="none">
-            <path d="M4 6 Q150 2 296 5 L152 122 Z" fill="var(--accent-soft)" stroke="var(--ink)" strokeWidth="3" strokeLinejoin="round" />
-            <circle cx="150" cy="96" r="17" fill="var(--accent)" stroke="var(--ink)" strokeWidth="3" />
-            <text x="150" y="103" textAnchor="middle" fontSize="20" fill="var(--on-accent)">
-              ♥
-            </text>
+            <path d="M4 6 Q150 2 296 5 L152 122 Z" fill="#f4ff3a" stroke="#1a1033" strokeWidth="4" strokeLinejoin="round" />
+            <circle cx="150" cy="96" r="20" fill="#e6007e" stroke="#1a1033" strokeWidth="4" />
+            <path d="M150 108 C140 100 136 96 136 91 C136 87 139 84 143 84 C146 84 148 86 150 88 C152 86 154 84 157 84 C161 84 164 87 164 91 C164 96 160 100 150 108 Z" fill="#ffffff" />
           </svg>
         </span>
         <span className={s.toLabel}>{t("envelopeTo", { name: toName })}</span>
